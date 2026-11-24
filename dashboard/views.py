@@ -175,7 +175,7 @@ def student_register_view(request):
             username = "student-" + secrets.token_hex(4)
             while User.objects.filter(username__iexact=username).exists():
                 username = "student-" + secrets.token_hex(4)
-            password = secrets.token_urlsafe(10)
+            password = secrets.token_hex(2)
 
         if not username or not password:
             messages.error(request, "Username and password are required.")

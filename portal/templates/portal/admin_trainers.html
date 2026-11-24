@@ -10,7 +10,7 @@
   <form method="post" class="form-grid">
     {% csrf_token %}
     <label>Username<input name="username" autocomplete="username" required></label>
-    <label>Temporary password<input name="password" type="password" autocomplete="new-password"><small>Leave blank to generate one automatically.</small></label>
+    <label>Temporary password<input name="password" type="password" autocomplete="new-password" minlength="4" maxlength="5"><small>Use 4 or 5 characters, or leave blank to generate one automatically.</small></label>
     <label>First name<input name="first_name" required></label>
     <label>Last name<input name="last_name"></label>
     <label>Email<input name="email" type="email" required></label>

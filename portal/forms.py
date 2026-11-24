@@ -135,9 +135,9 @@ class CollegeStudentForm(forms.ModelForm):
 class CollegeStudentAccountForm(forms.Form):
     username = forms.CharField(max_length=150, label="Username")
     password = forms.CharField(
-        min_length=8, required=False, widget=forms.PasswordInput,
+        min_length=4, max_length=5, required=False, widget=forms.PasswordInput,
         label="Temporary password (optional)",
-        help_text="Leave blank to generate a secure temporary password automatically.",
+        help_text="Enter 4 or 5 characters, or leave blank to generate one automatically.",
     )
     first_name = forms.CharField(max_length=150, label="First name")
     last_name = forms.CharField(max_length=150, required=False, label="Last name")

@@ -60,6 +60,15 @@ ADMIN_NAV = [
     ("fa-solid fa-gear", "Settings", "admin_settings"),
 ]
 
+
+TEMPORARY_PASSWORD_MIN_LENGTH = 4
+TEMPORARY_PASSWORD_MAX_LENGTH = 5
+
+
+def _generate_temporary_password():
+    """Return a short password suitable for first-time sign-in."""
+    return secrets.token_hex(2)
+
 COLLEGE_NAV = [
     ("fa-solid fa-house", "Dashboard", "college_dashboard"),
     ("fa-solid fa-sitemap", "Department Overview", "college_departments"),
@@ -1140,7 +1149,7 @@ def admin_trainers(request):
     admin_profile, _ = AdminProfile.objects.get_or_create(user=request.user)
     if request.method == "POST":
         username = request.POST.get("username", "").strip()
-        password = request.POST.get("password", "") or secrets.token_urlsafe(10)
+        password = request.POST.get("password", "") or _generate_temporary_password()
         email = request.POST.get("email", "").strip()
         first_name = request.POST.get("first_name", "").strip()
         last_name = request.POST.get("last_name", "").strip()
@@ -1149,6 +1158,8 @@ def admin_trainers(request):
         college_id = request.POST.get("college", "").strip()
         if not username or not first_name or not email or not domain:
             messages.error(request, "Username, name, email, and domain are required.")
+        elif not TEMPORARY_PASSWORD_MIN_LENGTH <= len(password) <= TEMPORARY_PASSWORD_MAX_LENGTH:
+            messages.error(request, "Temporary passwords must be 4 or 5 characters.")
         elif User.objects.filter(username=username).exists():
             messages.error(request, f"Username '{username}' is already in use.")
         elif User.objects.filter(email__iexact=email).exists():
@@ -1522,6 +1533,8 @@ def admin_users(request):
             college_name = request.POST.get("college_name", "").strip()
             if not username or not password:
                 messages.error(request, "Username and password are required.")
+            elif not TEMPORARY_PASSWORD_MIN_LENGTH <= len(password) <= TEMPORARY_PASSWORD_MAX_LENGTH:
+                messages.error(request, "Temporary passwords must be 4 or 5 characters.")
             elif role == "college" and not college_name:
                 messages.error(request, "College name is required for a College account.")
             elif role == "college" and CollegeProfile.objects.filter(college_name__iexact=college_name, workspace__isnull=True).exists():
@@ -1776,9 +1789,9 @@ def bulk_import(request):
                         password = row.get("password", "")
                         if role != "students" and not password:
                             errors.append(f"Row {row_number}: password is required.")
-                        elif role == "students" and password and not 5 <= len(password) <= 6:
+                        elif role == "students" and password and not TEMPORARY_PASSWORD_MIN_LENGTH <= len(password) <= TEMPORARY_PASSWORD_MAX_LENGTH:
                             errors.append(
-                                f"Row {row_number}: student temporary passwords must be 5 or 6 characters."
+                                f"Row {row_number}: student temporary passwords must be 4 or 5 characters."
                             )
                         for field in required - {"username", "password"}:
                             if not row.get(field):
@@ -1804,7 +1817,7 @@ def bulk_import(request):
                                     for _, row in rows:
                                         # Student credentials are downloaded after import, so keep
                                         # generated temporary passwords short and easy to enter.
-                                        temporary_password = row.get("password") or secrets.token_hex(3)
+                                        temporary_password = row.get("password") or _generate_temporary_password()
                                         user = User.objects.create_user(
                                             username=row["username"],
                                             password=temporary_password,
@@ -2372,7 +2385,7 @@ def college_students(request):
         account_form = CollegeStudentAccountForm(request.POST)
         if account_form.is_valid():
             data = account_form.cleaned_data
-            temporary_password = data["password"] or secrets.token_urlsafe(10)
+            temporary_password = data["password"] or _generate_temporary_password()
             with transaction.atomic():
                 user = User.objects.create_user(
                     username=data["username"],

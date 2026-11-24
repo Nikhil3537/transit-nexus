@@ -47,7 +47,7 @@
       <small class="muted">Choose the batch year before adding programs such as MBA.</small>
     </label>
     <label>Login username<input name="username" required></label>
-    <label>Temporary password<input name="password" type="password" required></label>
+    <label>Temporary password<input name="password" type="password" minlength="4" maxlength="5" required></label>
     <label>Admin first name<input name="first_name"></label>
     <label>Admin last name<input name="last_name"></label>
     <label>Email<input name="email" type="email"></label>
@@ -75,7 +75,7 @@
     </label>
     <label>Department <span class="muted">(HOD only)</span><input name="department" placeholder="e.g. Computer Science and Engineering"></label>
     <label>Username<input name="username" required></label>
-    <label>Temporary password<input name="password" type="password" required></label>
+    <label>Temporary password<input name="password" type="password" minlength="4" maxlength="5" required></label>
     <label>First name<input name="first_name"></label>
     <label>Last name<input name="last_name"></label>
     <label>Email<input name="email" type="email"></label>
@@ -92,7 +92,7 @@
       <input type="hidden" name="role" value="student">
 
       <label>Username<input name="username" required></label>
-      <label>Password<input name="password" type="password" required></label>
+      <label>Temporary password<input name="password" type="password" minlength="4" maxlength="5" required></label>
       <label>First name<input name="first_name"></label>
       <label>Last name<input name="last_name"></label>
       <label>Email<input name="email" type="email"></label>
@@ -135,7 +135,7 @@
       <input type="hidden" name="action" value="create">
       <label>Role<select name="role"><option value="trainer">Trainer</option><option value="company">Company</option><option value="owner">Platform Owner</option></select></label>
       <label>Username<input name="username" required></label>
-      <label>Password<input name="password" type="password" required></label>
+      <label>Temporary password<input name="password" type="password" minlength="4" maxlength="5" required></label>
       <label>First name<input name="first_name"></label>
       <label>Last name<input name="last_name"></label>
       <label>Email<input name="email" type="email"></label>

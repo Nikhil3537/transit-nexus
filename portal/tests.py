@@ -81,7 +81,7 @@ class BulkImportTests(TestCase):
         college_user = User.objects.create_user(username="bulk-college-admin", password="test-pass")
         CollegeProfile.objects.create(user=college_user, college_name="North College")
         cases = [
-            ("students", "username,password,first_name,last_name,email,college_name,department\nstudent-1,pass12,Sam,Student,sam@example.com,North College,CSE\n"),
+            ("students", "username,password,first_name,last_name,email,college_name,department\nstudent-1,pass5,Sam,Student,sam@example.com,North College,CSE\n"),
             ("colleges", "username,password,first_name,last_name,email,college_name,location\ncollege-1,pass,Casey,College,casey@example.com,North College,Delhi\n"),
             ("trainers", "username,password,first_name,last_name,email\ntrainer-1,pass,Taylor,Trainer,taylor@example.com\n"),
             ("companies", "username,password,first_name,last_name,email,company_name\ncompany-1,pass,Alex,Company,alex@example.com,Example Ltd\n"),
@@ -120,7 +120,7 @@ class BulkImportTests(TestCase):
         user = User.objects.get(username=credentials["student_id"])
         self.assertTrue(user.is_active)
         self.assertTrue(user.check_password(credentials["temporary_password"]))
-        self.assertEqual(len(credentials["temporary_password"]), 6)
+        self.assertEqual(len(credentials["temporary_password"]), 4)
         self.assertTrue(user.profile.must_change_password)
         self.assertEqual(user.profile.college.college_name, "North College")
 
@@ -137,11 +137,11 @@ class BulkImportTests(TestCase):
         })
         self.assertRedirects(login_response, reverse("password_change"))
 
-    def test_student_import_rejects_provided_passwords_outside_five_to_six_characters(self):
+    def test_student_import_rejects_provided_passwords_outside_four_to_five_characters(self):
         college_user = User.objects.create_user(username="password-rule-college", password="test-pass")
         CollegeProfile.objects.create(user=college_user, college_name="North College")
 
-        for password in ("pass", "too-long"):
+        for password in ("abc", "too-long"):
             with self.subTest(password=password):
                 response = self.upload(
                     "students",
@@ -150,7 +150,7 @@ class BulkImportTests(TestCase):
                 )
 
                 self.assertEqual(response.status_code, 200)
-                self.assertContains(response, "student temporary passwords must be 5 or 6 characters")
+                self.assertContains(response, "student temporary passwords must be 4 or 5 characters")
                 self.assertFalse(User.objects.filter(username=f"student-{len(password)}").exists())
 
     def test_invalid_file_does_not_partially_import(self):
@@ -185,7 +185,7 @@ class BulkImportTests(TestCase):
             "action": "create",
             "role": "student",
             "username": "dept-student",
-            "password": "test-pass-123",
+            "password": "pass5",
             "first_name": "Asha",
             "last_name": "Student",
             "email": "asha@example.com",
@@ -310,7 +310,7 @@ class StudentCollegeFlowTests(TestCase):
             "action": "create",
             "role": "student",
             "username": "invalid-pair-student",
-            "password": "test-pass-123",
+            "password": "pass5",
             "first_name": "Bad",
             "last_name": "Student",
             "email": "bad@example.com",
@@ -543,7 +543,7 @@ class CollegePageRecordManagementTests(TestCase):
         response = self.client.post(reverse("college_students"), {
             "action": "create_account",
             "username": "new-college-student",
-            "password": "student-pass-123",
+            "password": "pass5",
             "first_name": "New",
             "last_name": "Student",
             "email": "new.student@example.com",
@@ -560,7 +560,7 @@ class CollegePageRecordManagementTests(TestCase):
         User.objects.create_user(username="existing-student", password="test-pass")
         response = self.client.post(reverse("college_students"), {
             "action": "create_account", "username": "existing-student",
-            "password": "student-pass-123", "first_name": "Duplicate", "department": "CSE",
+            "password": "pass5", "first_name": "Duplicate", "department": "CSE",
         })
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "That username is already in use.")
@@ -752,7 +752,7 @@ class PlatformCollegeWorkspaceTests(TestCase):
     def test_platform_admin_can_create_college_account_with_institution_details(self):
         response = self.client.post(reverse("admin_users"), {
             "action": "create", "role": "college", "username": "new-college-login",
-            "password": "temporary-pass-123", "first_name": "College", "last_name": "Admin",
+            "password": "pass5", "first_name": "College", "last_name": "Admin",
             "college_name": "East College", "college_location": "Mysuru",
         })
         self.assertRedirects(response, reverse("admin_users"))
@@ -764,7 +764,7 @@ class PlatformCollegeWorkspaceTests(TestCase):
     def test_platform_admin_must_name_college_when_creating_college_credentials(self):
         response = self.client.post(reverse("admin_users"), {
             "action": "create", "role": "college", "username": "unnamed-college-login",
-            "password": "temporary-pass-123",
+            "password": "pass5",
         })
         self.assertRedirects(response, reverse("admin_users"))
         self.assertFalse(User.objects.filter(username="unnamed-college-login").exists())
