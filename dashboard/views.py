@@ -15,6 +15,7 @@ from django.http import HttpResponse, HttpResponseForbidden
 from django.http import FileResponse, Http404
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
+from django.utils.text import slugify
 
 from .models import (
     StudentProfile,
@@ -36,6 +37,18 @@ DEFAULT_DEPARTMENT_NAMES = [
     for value, _display_name in group_choices
     if value != "__custom__"
 ]
+
+
+def _generate_name_based_username(first_name, last_name):
+    """Create a readable student username from the student's name."""
+    username_base = slugify(f"{first_name} {last_name}") or "student"
+    username = username_base[:150]
+    suffix = 2
+    while User.objects.filter(username__iexact=username).exists():
+        suffix_text = f"-{suffix}"
+        username = f"{username_base[:150 - len(suffix_text)]}{suffix_text}"
+        suffix += 1
+    return username
 
 
 def _redirect_for_role(user):
@@ -172,12 +185,14 @@ def student_register_view(request):
         canonical_legacy_name = legacy_departments.get(department_name.casefold())
 
         if generate_credentials:
-            username = "student-" + secrets.token_hex(4)
-            while User.objects.filter(username__iexact=username).exists():
-                username = "student-" + secrets.token_hex(4)
+            username = _generate_name_based_username(
+                form_values["first_name"], form_values["last_name"],
+            )
             password = secrets.token_hex(2)
 
-        if not username or not password:
+        if generate_credentials and not form_values["first_name"]:
+            messages.error(request, "Enter your first name to generate a username from it.")
+        elif not username or not password:
             messages.error(request, "Username and password are required.")
         elif college is None:
             messages.error(request, "Choose a college from the list.")

@@ -29,7 +29,7 @@
 
       <form method="post">
         {% csrf_token %}
-        <label class="auth-checkbox"><input type="checkbox" id="generate_credentials" name="generate_credentials"> Generate username and temporary password automatically</label>
+        <label class="auth-checkbox"><input type="checkbox" id="generate_credentials" name="generate_credentials"> Generate a username from my name and a temporary password automatically</label>
         <label for="username">Username</label>
         <input type="text" id="username" name="username" value="{{ form_values.username|default:'' }}" required autocomplete="username">
 
@@ -108,12 +108,14 @@
   const generateCredentials = document.getElementById("generate_credentials");
   const usernameInput = document.getElementById("username");
   const passwordInput = document.getElementById("password");
+  const firstNameInput = document.getElementById("first_name");
   function toggleGeneratedCredentials() {
     const generated = generateCredentials.checked;
     usernameInput.disabled = generated;
     passwordInput.disabled = generated;
     usernameInput.required = !generated;
     passwordInput.required = !generated;
+    firstNameInput.required = generated;
   }
   generateCredentials.addEventListener("change", toggleGeneratedCredentials);
   toggleGeneratedCredentials();
