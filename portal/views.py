@@ -93,6 +93,7 @@ TRAINER_NAV = [
     ("fa-solid fa-list-check", "Assignments", "trainer_assignments"),
     ("fa-solid fa-chart-line", "Student Performance", "trainer_students"),
     ("fa-solid fa-database", "Question Bank", "trainer_question_bank"),
+    ("fa-solid fa-comment-dots", "Student Feedback", "trainer_feedback"),
     ("fa-solid fa-file-lines", "Reports", "trainer_reports"),
     ("fa-solid fa-calendar-days", "Training Calendar", "trainer_calendar"),
     ("fa-solid fa-gear", "Settings", "trainer_settings"),
@@ -361,9 +362,14 @@ def admin_feedback(request):
     except ValueError:
         feedback_date = timezone.localdate()
         selected_date = feedback_date.isoformat()
-    feedback = TrainingFeedback.objects.select_related("student__user", "college").filter(
+    selected_college = request.GET.get("college", "").strip()
+    feedback = TrainingFeedback.objects.select_related("student__user", "college", "trainer__user").filter(
         submitted_date=feedback_date
     )
+    if selected_college.isdigit():
+        feedback = feedback.filter(college_id=int(selected_college))
+    else:
+        selected_college = ""
     if request.GET.get("download") == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
@@ -383,11 +389,80 @@ def admin_feedback(request):
         response = HttpResponse(output.getvalue(), content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = f'attachment; filename="training-feedback-{feedback_date.isoformat()}.csv"'
         return response
+    if request.GET.get("download") == "pdf":
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.lib.units import mm
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+
+        feedback_items = list(feedback)
+        rating_values = {"Excellent": 3, "Good": 2, "Average": 1}
+        rating_fields = (
+            "content_hold", "clarity", "topic_completion", "communication", "objectives_followed",
+            "organization", "doubt_clarification", "materials_useful", "topic_understandable",
+            "participation_appreciation", "session_useful",
+        )
+        scores = [rating_values[getattr(item, field)] for item in feedback_items for field in rating_fields]
+        average_rating = round(sum(scores) / len(scores), 2) if scores else 0
+        college_name = feedback_items[0].college.college_name if selected_college and feedback_items else "All colleges"
+        buffer = io.BytesIO()
+        document = SimpleDocTemplate(
+            buffer, pagesize=A4, rightMargin=14 * mm, leftMargin=14 * mm,
+            topMargin=14 * mm, bottomMargin=14 * mm,
+        )
+        styles = getSampleStyleSheet()
+        story = [
+            Paragraph("Transit Nexus — Training Feedback Report", styles["Title"]),
+            Spacer(1, 4 * mm),
+            Paragraph(f"College: {college_name}", styles["Normal"]),
+            Paragraph(f"Submission date: {feedback_date.strftime('%d %b %Y')}", styles["Normal"]),
+            Spacer(1, 5 * mm),
+        ]
+        summary = [
+            ["Total submissions", str(len(feedback_items))],
+            ["Average rating", f"{average_rating} / 3" if scores else "No ratings yet"],
+            ["Excellent session-useful ratings", str(sum(item.session_useful == "Excellent" for item in feedback_items))],
+        ]
+        summary_table = Table(summary, colWidths=[66 * mm, 92 * mm])
+        summary_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#eaf2f8")),
+            ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#b9c9d6")),
+            ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#d7e1e8")),
+            ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+            ("PADDING", (0, 0), (-1, -1), 6),
+        ]))
+        story.extend([summary_table, Spacer(1, 7 * mm), Paragraph("Submissions", styles["Heading2"])])
+        rows = [["Student", "College", "Trainer", "Useful?", "Comments"]]
+        rows.extend([
+            [
+                item.student_name, item.college.college_name, item.trainer_name,
+                item.session_useful, (item.comments or "—")[:90],
+            ]
+            for item in feedback_items
+        ])
+        details_table = Table(rows, colWidths=[30 * mm, 35 * mm, 30 * mm, 24 * mm, 56 * mm], repeatRows=1)
+        details_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#16324f")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#d7e1e8")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("PADDING", (0, 0), (-1, -1), 5),
+        ]))
+        story.append(details_table)
+        document.build(story)
+        filename_part = slugify(college_name) or "all-colleges"
+        response = HttpResponse(buffer.getvalue(), content_type="application/pdf")
+        response["Content-Disposition"] = f'attachment; filename="training-feedback-{filename_part}-{feedback_date.isoformat()}.pdf"'
+        return response
     profile, _ = AdminProfile.objects.get_or_create(user=request.user)
+    colleges = CollegeProfile.objects.order_by("college_name")
     ctx = _page_ctx(
         profile, ADMIN_NAV, "Training Feedback", "Training Feedback",
         f"{feedback.count()} submissions on {feedback_date.isoformat()}", "Super Admin",
         feedback=feedback, selected_date=feedback_date.isoformat(), feedback_date=feedback_date,
+        colleges=colleges, selected_college=selected_college,
     )
     return render(request, "portal/admin_feedback.html", ctx)
 
@@ -870,6 +945,7 @@ def trainer_dashboard(request):
 
     assessments = profile.assessments.all()[:5]
     pending_tasks = profile.pending_tasks.all()
+    recent_feedback = profile.training_feedback.select_related("student__user").all()[:5]
     trend = profile.trend_points.all()
     trend_json = json.dumps({
         "labels": [t.month_label for t in trend],
@@ -890,6 +966,8 @@ def trainer_dashboard(request):
         "total_absent": total_absent,
         "assessments": assessments,
         "pending_tasks": pending_tasks,
+        "recent_feedback": recent_feedback,
+        "feedback_count": profile.training_feedback.count(),
         "trend_json": trend_json,
     }
     return render(request, "portal/trainer_dashboard.html", context)
@@ -3054,6 +3132,17 @@ def trainer_question_bank(request):
     ctx = _page_ctx(profile, TRAINER_NAV, "Question Bank", "Question Bank",
                     f"{items.count()} topics available", "Trainer", items=items)
     return render(request, "portal/trainer_question_bank.html", ctx)
+
+
+@login_required
+def trainer_feedback(request):
+    profile, _ = TrainerProfile.objects.get_or_create(user=request.user)
+    feedback = profile.training_feedback.select_related("student__user", "college").all()
+    ctx = _page_ctx(
+        profile, TRAINER_NAV, "Student Feedback", "Student Feedback",
+        f"{feedback.count()} student submissions", "Trainer", feedback=feedback,
+    )
+    return render(request, "portal/trainer_feedback.html", ctx)
 
 
 @login_required

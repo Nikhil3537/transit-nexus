@@ -52,6 +52,7 @@ urlpatterns = [
     path("trainer/assignments/", views.trainer_assignments, name="trainer_assignments"),
     path("trainer/students/", views.trainer_students, name="trainer_students"),
     path("trainer/question-bank/", views.trainer_question_bank, name="trainer_question_bank"),
+    path("trainer/feedback/", views.trainer_feedback, name="trainer_feedback"),
     path("trainer/reports/", views.trainer_reports, name="trainer_reports"),
     path("trainer/calendar/", views.trainer_calendar, name="trainer_calendar"),
     path("trainer/settings/", views.trainer_settings, name="trainer_settings"),

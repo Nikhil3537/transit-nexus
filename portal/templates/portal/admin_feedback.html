@@ -2,10 +2,11 @@
 {% block title %}Training Feedback · Transit Nexus{% endblock %}
 {% block content %}
 <section class="panel">
-  <div class="panel-head"><h3>Student Training Feedback</h3><span class="muted">Download submissions day-wise</span></div>
+  <div class="panel-head"><h3>Student Training Feedback</h3><span class="muted">Filter by college and download a report</span></div>
   <form method="get" class="form-grid">
     <label>Submission date<input type="date" name="date" value="{{ selected_date }}" required></label>
-    <div style="display:flex; gap:.75rem; align-items:end; flex-wrap:wrap;"><button class="btn btn-primary" type="submit">View feedback</button><button class="btn btn-secondary" type="submit" name="download" value="csv">Download CSV</button></div>
+    <label>College<select name="college"><option value="">All colleges</option>{% for college in colleges %}<option value="{{ college.pk }}" {% if selected_college == college.pk|stringformat:"s" %}selected{% endif %}>{{ college.college_name }}</option>{% endfor %}</select></label>
+    <div style="display:flex; gap:.75rem; align-items:end; flex-wrap:wrap;"><button class="btn btn-primary" type="submit">View feedback</button><button class="btn btn-secondary" type="submit" name="download" value="pdf"><i class="fa-solid fa-file-pdf"></i> Download PDF report</button><button class="btn btn-secondary" type="submit" name="download" value="csv">Download CSV</button></div>
   </form>
 </section>
 <section class="panel">

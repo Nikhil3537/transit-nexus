@@ -5,7 +5,7 @@ from django.utils import timezone
 from .models import (
     AdminInvoice, CollegeAssessment, CollegeProfile, CollegeProgram, CollegeQuickReport, CollegeStudent,
     Department, Faculty, OnlineTest, PlacementRecord, SyllabusCoverage,
-    TrainingFeedback,
+    TrainingFeedback, TrainerProfile,
 )
 
 
@@ -214,11 +214,12 @@ class TrainingFeedbackForm(forms.ModelForm):
     class Meta:
         model = TrainingFeedback
         fields = [
-            "trainer_name", "content_hold", "clarity", "topic_completion", "communication",
+            "trainer", "content_hold", "clarity", "topic_completion", "communication",
             "objectives_followed", "organization", "doubt_clarification", "materials_useful",
             "topic_understandable", "participation_appreciation", "session_useful", "comments",
         ]
         labels = {
+            "trainer": "Trainer",
             "content_hold": "Trainer held on to the content",
             "clarity": "Clarity in training",
             "topic_completion": "Topic completion in time",
@@ -237,6 +238,13 @@ class TrainingFeedbackForm(forms.ModelForm):
             "organization", "doubt_clarification", "materials_useful", "topic_understandable",
             "participation_appreciation", "session_useful",
         ]}
+
+    def __init__(self, *args, college=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["trainer"].queryset = TrainerProfile.objects.filter(
+            college=college
+        ).select_related("user").order_by("user__first_name", "user__last_name", "user__username")
+        self.fields["trainer"].empty_label = "Choose your trainer"
 
 
 class DepartmentAttendanceForm(forms.ModelForm):

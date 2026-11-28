@@ -83,6 +83,20 @@
 </section>
 
 <section class="panel">
+  <div class="panel-head"><h3>Recent Student Feedback</h3><a class="btn btn-secondary" href="{% url 'trainer_feedback' %}">View all ({{ feedback_count }})</a></div>
+  <table class="data-table">
+    <thead><tr><th>Student</th><th>Date</th><th>Session useful</th><th>Comments</th></tr></thead>
+    <tbody>
+    {% for item in recent_feedback %}
+      <tr><td>{{ item.student_name }}</td><td>{{ item.submitted_date|date:"d M Y" }}</td><td>{{ item.session_useful }}</td><td>{{ item.comments|default:"—" }}</td></tr>
+    {% empty %}
+      <tr><td colspan="4">No student feedback has been submitted yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="panel">
   <div class="panel-head"><h3>Student Performance Trend</h3></div>
   <canvas id="trainerTrend" height="120"></canvas>
 </section>

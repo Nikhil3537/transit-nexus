@@ -440,7 +440,7 @@ def training_feedback_view(request):
     if profile.college_id is None:
         return HttpResponseForbidden("A college must be assigned before submitting feedback.")
     if request.method == "POST":
-        form = TrainingFeedbackForm(request.POST)
+        form = TrainingFeedbackForm(request.POST, college=profile.college)
         if form.is_valid():
             feedback = form.save(commit=False)
             feedback.student = profile
@@ -449,11 +449,12 @@ def training_feedback_view(request):
             feedback.student_name = profile.user.get_full_name() or profile.user.username
             feedback.usn = profile.user.username
             feedback.branch = profile.department
+            feedback.trainer_name = feedback.trainer.user.get_full_name() or feedback.trainer.user.username
             feedback.save()
             messages.success(request, "Thank you. Your training feedback was submitted successfully.")
             return redirect("training_feedback")
     else:
-        form = TrainingFeedbackForm()
+        form = TrainingFeedbackForm(college=profile.college)
     context = {
         **_base_context(profile),
         "active_page": "training_feedback",

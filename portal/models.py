@@ -109,6 +109,10 @@ class TrainingFeedback(models.Model):
     usn = models.CharField(max_length=80)
     branch = models.CharField(max_length=150)
     trainer_name = models.CharField(max_length=150)
+    trainer = models.ForeignKey(
+        "TrainerProfile", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="training_feedback",
+    )
     content_hold = models.CharField(max_length=20, choices=RATING_CHOICES)
     clarity = models.CharField(max_length=20, choices=RATING_CHOICES)
     topic_completion = models.CharField(max_length=20, choices=RATING_CHOICES)

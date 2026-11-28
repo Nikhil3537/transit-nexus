@@ -1,0 +1,11 @@
+{% extends "portal/_page_base.html" %}
+{% block title %}Student Feedback · Transit Nexus{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="panel-head"><h3>Student Training Feedback</h3><span class="muted">Feedback submitted about your sessions</span></div>
+  <table class="data-table"><thead><tr><th>Date</th><th>Student</th><th>USN</th><th>Branch</th><th>Useful?</th><th>Comments</th></tr></thead><tbody>
+    {% for item in feedback %}<tr><td>{{ item.submitted_date|date:"d M Y" }}</td><td>{{ item.student_name }}</td><td>{{ item.usn }}</td><td>{{ item.branch }}</td><td>{{ item.session_useful }}</td><td>{{ item.comments|default:"—" }}</td></tr>
+    {% empty %}<tr><td colspan="6">No student feedback has been submitted yet.</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endblock %}
