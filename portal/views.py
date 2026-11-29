@@ -247,6 +247,37 @@ def home_view(request):
     return redirect("admin_dashboard")
 
 
+def _assessment_occurrence_keys(college_ids=None):
+    """Return one key for each assessment conducted at a college.
+
+    CollegeAssessment is the summary created for an upload, while Assessment
+    contains the individual student results.  Looking at both keeps dashboards
+    correct for new uploads as well as older result rows that predate summaries.
+    A retake on another date is intentionally counted as another assessment.
+    """
+    summary_rows = CollegeAssessment.objects.all()
+    result_rows = Assessment.objects.filter(
+        status="completed", student__college__isnull=False, score__isnull=False,
+    )
+    if college_ids is not None:
+        summary_rows = summary_rows.filter(college_id__in=college_ids)
+        result_rows = result_rows.filter(student__college_id__in=college_ids)
+
+    keys = {
+        (college_id, (name or "").strip().casefold(), assessment_date)
+        for college_id, name, assessment_date in summary_rows.values_list(
+            "college_id", "name", "date"
+        )
+    }
+    keys.update(
+        (college_id, (name or "").strip().casefold(), assessment_date)
+        for college_id, name, assessment_date in result_rows.values_list(
+            "student__college_id", "name", "date"
+        )
+    )
+    return keys
+
+
 @platform_admin_required
 def admin_dashboard(request):
     profile, _ = AdminProfile.objects.get_or_create(user=request.user)
@@ -310,16 +341,17 @@ def admin_dashboard(request):
     top_programs = TopProgram.objects.all()[:5]
     syllabus_updates = SyllabusUpdate.objects.all()[:5]
 
-    assessment_keys = set(
-        CollegeAssessment.objects.filter(status="completed").values_list(
-            "college_id", "name"
-        )
+    # Apply the same academic-year scope as the rest of this dashboard.  The
+    # count is based on live upload data, not the manually maintained admin
+    # profile counter.
+    assessment_keys = _assessment_occurrence_keys(
+        [summary["profile"].pk for summary in colleges]
     )
-    assessment_keys.update(
-        Assessment.objects.filter(
-            status="completed", student__college__isnull=False, score__isnull=False,
-        ).values_list("student__college_id", "name").distinct()
-    )
+    assessment_counts = {}
+    for college_id, _name, _date in assessment_keys:
+        assessment_counts[college_id] = assessment_counts.get(college_id, 0) + 1
+    for summary in colleges:
+        summary["assessments_count"] = assessment_counts.get(summary["profile"].pk, 0)
 
     context = {
         "profile": profile,
@@ -874,11 +906,9 @@ def college_dashboard(request):
     else:
         avg_performance, avg_attendance = 0, 0
 
-    college_assessment_count = profile.assessments.values("name").distinct().count()
-    student_assessment_count = Assessment.objects.filter(
-        student__college=profile, status="completed", score__isnull=False,
-    ).values("name").distinct().count()
-    total_assessments = max(college_assessment_count, student_assessment_count)
+    # Count distinct assessment occurrences (name + date), including entries
+    # created from uploaded student-result files.
+    total_assessments = len(_assessment_occurrence_keys([profile.pk]))
     if not total_assessments and departments:
         total_assessments = sum(d.assessments_taken for d in departments)
     total_training_hours = sum(d.training_hours for d in departments)

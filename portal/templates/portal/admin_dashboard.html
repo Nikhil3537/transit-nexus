@@ -56,13 +56,14 @@
   <div class="panel">
     <div class="panel-head"><h3>College Overview</h3><a href="{% url 'admin_colleges' %}">View all colleges</a></div>
     <table class="data-table">
-      <thead><tr><th>College</th><th>Students</th><th>Programs</th><th>Pending</th><th>Status</th></tr></thead>
+      <thead><tr><th>College</th><th>Students</th><th>Programs</th><th>Assessments</th><th>Pending</th><th>Status</th></tr></thead>
       <tbody>
       {% for c in colleges %}
         <tr>
           <td><a href="{% url 'admin_college_detail' c.profile.pk %}">{{ c.name }}</a></td>
           <td>{{ c.students_count }}</td>
           <td>{{ c.active_programs }}</td>
+          <td>{{ c.assessments_count }}</td>
           <td>&#8377;{{ c.pending_payment }}</td>
           <td>
             {% if c.status == "active" %}<span class="tag tag-good">Active</span>

@@ -66,6 +66,9 @@ class TestmozStudentResultTests(TestCase):
         self.assertContains(dashboard, "35.0 / 40")
         self.assertContains(reports, "Python Testmoz Test")
         self.assertContains(reports, "35.0 / 40")
+        self.client.force_login(admin)
+        admin_dashboard = self.client.get(reverse("admin_dashboard"))
+        self.assertEqual(admin_dashboard.context["assessments_conducted"], 1)
 
 
 class BulkImportTests(TestCase):
@@ -915,6 +918,23 @@ class CollegeCSVUploadTests(TestCase):
         )
         self.assertRedirects(response, reverse("college_assessments"))
         self.assertFalse(CollegeAssessment.objects.filter(college=self.college).exists())
+
+    def test_uploaded_student_results_update_the_college_dashboard(self):
+        student_user = User.objects.create_user(username="result-student", password="test-pass")
+        StudentProfile.objects.create(
+            user=student_user, college=self.college, department="CSE",
+            semester_label=self.college.semester_label,
+        )
+
+        response = self.upload(
+            "student_results",
+            "student_id,department,semester,assessment_name,subject,score,total_marks,date,status\n"
+            f"result-student,CSE,{self.college.semester_label},Aptitude Test,Aptitude,36,40,2026-10-20,completed\n",
+        )
+
+        self.assertRedirects(response, reverse("college_assessments"))
+        dashboard = self.client.get(reverse("college_dashboard"))
+        self.assertEqual(dashboard.context["total_assessments"], 1)
 
     def test_college_csv_upload_cannot_set_another_colleges_owner(self):
         other_user = User.objects.create_user(username="other-csv-college", password="test-pass")
