@@ -248,32 +248,38 @@ def home_view(request):
 
 
 def _assessment_occurrence_keys(college_ids=None):
-    """Return one key for each assessment conducted at a college.
+    """Return one key for each assessment scheduled or conducted at a college.
 
     CollegeAssessment is the summary created for an upload, while Assessment
-    contains the individual student results.  Looking at both keeps dashboards
-    correct for new uploads as well as older result rows that predate summaries.
-    A retake on another date is intentionally counted as another assessment.
+    contains the individual student results, and OnlineTest stores a scheduled
+    Testmoz/external link. Looking at all three keeps the dashboards current as
+    soon as a link is scheduled or a result is uploaded.
     """
     summary_rows = CollegeAssessment.objects.all()
     result_rows = Assessment.objects.filter(
         status="completed", student__college__isnull=False, score__isnull=False,
     )
+    online_tests = OnlineTest.objects.filter(college__isnull=False)
     if college_ids is not None:
         summary_rows = summary_rows.filter(college_id__in=college_ids)
         result_rows = result_rows.filter(student__college_id__in=college_ids)
+        online_tests = online_tests.filter(college_id__in=college_ids)
 
     keys = {
-        (college_id, (name or "").strip().casefold(), assessment_date)
-        for college_id, name, assessment_date in summary_rows.values_list(
-            "college_id", "name", "date"
+        (college_id, (name or "").strip().casefold())
+        for college_id, name in summary_rows.values_list(
+            "college_id", "name"
         )
     }
     keys.update(
-        (college_id, (name or "").strip().casefold(), assessment_date)
-        for college_id, name, assessment_date in result_rows.values_list(
-            "student__college_id", "name", "date"
+        (college_id, (name or "").strip().casefold())
+        for college_id, name in result_rows.values_list(
+            "student__college_id", "name"
         )
+    )
+    keys.update(
+        (college_id, (title or "").strip().casefold())
+        for college_id, title in online_tests.values_list("college_id", "title")
     )
     return keys
 
@@ -348,7 +354,7 @@ def admin_dashboard(request):
         [summary["profile"].pk for summary in colleges]
     )
     assessment_counts = {}
-    for college_id, _name, _date in assessment_keys:
+    for college_id, _name in assessment_keys:
         assessment_counts[college_id] = assessment_counts.get(college_id, 0) + 1
     for summary in colleges:
         summary["assessments_count"] = assessment_counts.get(summary["profile"].pk, 0)
@@ -906,8 +912,8 @@ def college_dashboard(request):
     else:
         avg_performance, avg_attendance = 0, 0
 
-    # Count distinct assessment occurrences (name + date), including entries
-    # created from uploaded student-result files.
+    # Count the distinct assessment titles, including external links and
+    # entries created from uploaded student-result files.
     total_assessments = len(_assessment_occurrence_keys([profile.pk]))
     if not total_assessments and departments:
         total_assessments = sum(d.assessments_taken for d in departments)

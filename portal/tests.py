@@ -47,6 +47,11 @@ class TestmozStudentResultTests(TestCase):
             college=college, title="Python Testmoz Test", external_url="https://testmoz.com/123",
             opens_at=timezone.now() - timedelta(hours=2), closes_at=timezone.now() + timedelta(hours=1),
         )
+        # A scheduled external link must be visible immediately, before any
+        # result file has been uploaded.
+        self.client.force_login(college.user)
+        college_dashboard = self.client.get(reverse("college_dashboard"))
+        self.assertEqual(college_dashboard.context["total_assessments"], 1)
         self.client.force_login(admin)
         csv_file = SimpleUploadedFile(
             "testmoz-results.csv",
