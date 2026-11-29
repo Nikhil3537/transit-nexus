@@ -538,7 +538,7 @@ def _canonical_department_name(value):
 
 
 def _college_assessment_rows(college):
-    """Return each summary and completed student-result assessment once."""
+    """Return summaries, completed results, and scheduled external tests."""
     rows_by_key = {}
     for assessment in college.assessments.all():
         key = (
@@ -576,6 +576,20 @@ def _college_assessment_rows(college):
                 "avg_score": round(sum(scores) / len(scores), 1),
                 "status_label": "Completed",
             }
+
+    # A Testmoz link is itself an assessment scheduled for this college.  It
+    # must be visible to Transit Admin before score rows are uploaded.
+    listed_titles = {row["name"].strip().casefold() for row in rows_by_key.values()}
+    for test in college.online_tests.filter(external_url__gt=""):
+        if test.title.strip().casefold() in listed_titles:
+            continue
+        rows_by_key[(test.title.strip().casefold(), "", test.opens_at.date())] = {
+            "name": test.title,
+            "department": "All Departments",
+            "date": timezone.localtime(test.opens_at).date(),
+            "avg_score": None,
+            "status_label": "Scheduled",
+        }
 
     return sorted(rows_by_key.values(), key=lambda row: row["date"], reverse=True)
 
@@ -1251,7 +1265,9 @@ def admin_college_detail(request, college_id):
         payment_form=CollegeInvoiceForm(), placement_form=PlacementRecordForm(),
         syllabus_form=SyllabusCoverageForm(), report_form=CollegeQuickReportForm(),
         total_students=len(students), total_programs=programs.count(),
-        total_assessments=len(assessments), total_faculty=faculty.count(),
+        # Keep this figure aligned with the college and Transit Admin
+        # dashboards, including external Testmoz links.
+        total_assessments=len(_assessment_occurrence_keys([college.pk])), total_faculty=faculty.count(),
         total_placed=sum(item.students_placed for item in placements),
         total_pending_payment=total_pending,
     )

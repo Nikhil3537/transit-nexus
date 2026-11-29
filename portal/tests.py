@@ -74,6 +74,9 @@ class TestmozStudentResultTests(TestCase):
         self.client.force_login(admin)
         admin_dashboard = self.client.get(reverse("admin_dashboard"))
         self.assertEqual(admin_dashboard.context["assessments_conducted"], 1)
+        college_detail = self.client.get(reverse("admin_college_detail", args=[college.pk]))
+        self.assertEqual(college_detail.context["total_assessments"], 1)
+        self.assertContains(college_detail, "Python Testmoz Test")
 
 
 class BulkImportTests(TestCase):
