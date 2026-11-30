@@ -247,41 +247,16 @@ def home_view(request):
     return redirect("admin_dashboard")
 
 
-def _assessment_occurrence_keys(college_ids=None):
-    """Return one key for each assessment scheduled or conducted at a college.
+def _scheduled_test_keys(college_ids=None):
+    """Return one key for each test actually scheduled for a college.
 
-    CollegeAssessment is the summary created for an upload, while Assessment
-    contains the individual student results, and OnlineTest stores a scheduled
-    Testmoz/external link. Looking at all three keeps the dashboards current as
-    soon as a link is scheduled or a result is uploaded.
+    Uploaded results create Assessment and CollegeAssessment records, but they
+    are reporting data and must not increase the scheduled-test total.
     """
-    summary_rows = CollegeAssessment.objects.all()
-    result_rows = Assessment.objects.filter(
-        status="completed", student__college__isnull=False, score__isnull=False,
-    )
     online_tests = OnlineTest.objects.filter(college__isnull=False)
     if college_ids is not None:
-        summary_rows = summary_rows.filter(college_id__in=college_ids)
-        result_rows = result_rows.filter(student__college_id__in=college_ids)
         online_tests = online_tests.filter(college_id__in=college_ids)
-
-    keys = {
-        (college_id, (name or "").strip().casefold())
-        for college_id, name in summary_rows.values_list(
-            "college_id", "name"
-        )
-    }
-    keys.update(
-        (college_id, (name or "").strip().casefold())
-        for college_id, name in result_rows.values_list(
-            "student__college_id", "name"
-        )
-    )
-    keys.update(
-        (college_id, (title or "").strip().casefold())
-        for college_id, title in online_tests.values_list("college_id", "title")
-    )
-    return keys
+    return set(online_tests.values_list("college_id", "pk"))
 
 
 @platform_admin_required
@@ -347,14 +322,11 @@ def admin_dashboard(request):
     top_programs = TopProgram.objects.all()[:5]
     syllabus_updates = SyllabusUpdate.objects.all()[:5]
 
-    # Apply the same academic-year scope as the rest of this dashboard.  The
-    # count is based on live upload data, not the manually maintained admin
-    # profile counter.
-    assessment_keys = _assessment_occurrence_keys(
+    scheduled_test_keys = _scheduled_test_keys(
         [summary["profile"].pk for summary in colleges]
     )
     assessment_counts = {}
-    for college_id, _name in assessment_keys:
+    for college_id, _test_id in scheduled_test_keys:
         assessment_counts[college_id] = assessment_counts.get(college_id, 0) + 1
     for summary in colleges:
         summary["assessments_count"] = assessment_counts.get(summary["profile"].pk, 0)
@@ -368,7 +340,7 @@ def admin_dashboard(request):
         "total_colleges": len(colleges),
         "total_students": total_students,
         "active_trainings": profile.active_trainings,
-        "assessments_conducted": len(assessment_keys),
+        "assessments_conducted": len(scheduled_test_keys),
         "total_pending_payment": round(total_pending_payment),
         "open_issues": open_tickets.count(),
         "colleges": colleges[:8],
@@ -926,11 +898,9 @@ def college_dashboard(request):
     else:
         avg_performance, avg_attendance = 0, 0
 
-    # Count the distinct assessment titles, including external links and
-    # entries created from uploaded student-result files.
-    total_assessments = len(_assessment_occurrence_keys([profile.pk]))
-    if not total_assessments and departments:
-        total_assessments = sum(d.assessments_taken for d in departments)
+    # Results and assessment summaries do not represent additional scheduled
+    # tests, so count only the tests assigned to this college.
+    total_assessments = profile.online_tests.count()
     total_training_hours = sum(d.training_hours for d in departments)
 
     dist_buckets = {"Excellent (>=85%)": 0, "Good (70% - 84%)": 0, "Average (50% - 69%)": 0, "Needs Improvement (<50%)": 0}
@@ -1265,9 +1235,7 @@ def admin_college_detail(request, college_id):
         payment_form=CollegeInvoiceForm(), placement_form=PlacementRecordForm(),
         syllabus_form=SyllabusCoverageForm(), report_form=CollegeQuickReportForm(),
         total_students=len(students), total_programs=programs.count(),
-        # Keep this figure aligned with the college and Transit Admin
-        # dashboards, including external Testmoz links.
-        total_assessments=len(_assessment_occurrence_keys([college.pk])), total_faculty=faculty.count(),
+        total_assessments=college.online_tests.count(), total_faculty=faculty.count(),
         total_placed=sum(item.students_placed for item in placements),
         total_pending_payment=total_pending,
     )

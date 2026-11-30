@@ -445,14 +445,25 @@ class CollegePageRecordManagementTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "Private Student")
 
-    def test_college_dashboard_reflects_students_and_assessments(self):
+    def test_college_dashboard_counts_scheduled_tests_not_result_records(self):
         student_user = User.objects.create_user(username="dashboard-student", password="test-pass")
-        StudentProfile.objects.create(user=student_user, college=self.college)
+        student = StudentProfile.objects.create(user=student_user, college=self.college)
         CollegeAssessment.objects.create(
             college=self.college, name="Dashboard Assessment", department="CSE", date="2026-10-01",
         )
+        Assessment.objects.create(
+            student=student, name="Uploaded Result", subject="Python", score=84,
+            date="2026-10-01", status="completed",
+        )
         response = self.client.get(reverse("college_dashboard"))
         self.assertEqual(response.context["total_students"], 1)
+        self.assertEqual(response.context["total_assessments"], 0)
+
+        OnlineTest.objects.create(
+            college=self.college, title="Scheduled Python Test",
+            opens_at=timezone.now(), closes_at=timezone.now() + timedelta(hours=1),
+        )
+        response = self.client.get(reverse("college_dashboard"))
         self.assertEqual(response.context["total_assessments"], 1)
 
     def test_college_admin_can_update_location_academic_year_and_semester(self):
