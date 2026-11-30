@@ -251,12 +251,31 @@ def _scheduled_test_keys(college_ids=None):
     """Return one key for each test actually scheduled for a college.
 
     Uploaded results create Assessment and CollegeAssessment records, but they
-    are reporting data and must not increase the scheduled-test total.
+    are reporting data and must not increase the scheduled-test total. Tests
+    can be scheduled either through the platform schedule or as OnlineTests.
     """
     online_tests = OnlineTest.objects.filter(college__isnull=False)
+    colleges = CollegeProfile.objects.all()
     if college_ids is not None:
         online_tests = online_tests.filter(college_id__in=college_ids)
-    return set(online_tests.values_list("college_id", "pk"))
+        colleges = colleges.filter(pk__in=college_ids)
+
+    college_ids_by_name = {
+        college_name.strip().casefold(): college_id
+        for college_id, college_name in colleges.values_list("pk", "college_name")
+        if college_name and college_name.strip()
+    }
+    scheduled_keys = {
+        (college_id, "online", test_id)
+        for college_id, test_id in online_tests.values_list("college_id", "pk")
+    }
+    for schedule_id, college_name in AdminScheduleItem.objects.filter(
+        kind="assessment"
+    ).values_list("pk", "college_name"):
+        college_id = college_ids_by_name.get((college_name or "").strip().casefold())
+        if college_id:
+            scheduled_keys.add((college_id, "platform", schedule_id))
+    return scheduled_keys
 
 
 @platform_admin_required
@@ -326,7 +345,7 @@ def admin_dashboard(request):
         [summary["profile"].pk for summary in colleges]
     )
     assessment_counts = {}
-    for college_id, _test_id in scheduled_test_keys:
+    for college_id, _source, _test_id in scheduled_test_keys:
         assessment_counts[college_id] = assessment_counts.get(college_id, 0) + 1
     for summary in colleges:
         summary["assessments_count"] = assessment_counts.get(summary["profile"].pk, 0)
@@ -898,9 +917,7 @@ def college_dashboard(request):
     else:
         avg_performance, avg_attendance = 0, 0
 
-    # Results and assessment summaries do not represent additional scheduled
-    # tests, so count only the tests assigned to this college.
-    total_assessments = profile.online_tests.count()
+    total_assessments = len(_scheduled_test_keys([profile.pk]))
     total_training_hours = sum(d.training_hours for d in departments)
 
     dist_buckets = {"Excellent (>=85%)": 0, "Good (70% - 84%)": 0, "Average (50% - 69%)": 0, "Needs Improvement (<50%)": 0}
@@ -1235,7 +1252,7 @@ def admin_college_detail(request, college_id):
         payment_form=CollegeInvoiceForm(), placement_form=PlacementRecordForm(),
         syllabus_form=SyllabusCoverageForm(), report_form=CollegeQuickReportForm(),
         total_students=len(students), total_programs=programs.count(),
-        total_assessments=college.online_tests.count(), total_faculty=faculty.count(),
+        total_assessments=len(_scheduled_test_keys([college.pk])), total_faculty=faculty.count(),
         total_placed=sum(item.students_placed for item in placements),
         total_pending_payment=total_pending,
     )

@@ -11,7 +11,7 @@ from datetime import date, timedelta
 
 from dashboard.models import Assessment, Certificate, StudentProfile
 from .models import (
-    AdminInvoice, AdminProfile, AdminStudentRecord, CollegeAssessment, CollegeProfile, CollegeProgram,
+    AdminInvoice, AdminProfile, AdminScheduleItem, AdminStudentRecord, CollegeAssessment, CollegeProfile, CollegeProgram,
     CollegeQuickReport, CollegeStudent, CompanyProfile, Department, Faculty, PartnerCollege,
     OnlineTest, OnlineTestAnswer, OnlineTestAttempt, OnlineTestQuestion,
     PlacementRecord, SyllabusCoverage, TrainerAvailability, TrainerProfile,
@@ -459,12 +459,19 @@ class CollegePageRecordManagementTests(TestCase):
         self.assertEqual(response.context["total_students"], 1)
         self.assertEqual(response.context["total_assessments"], 0)
 
+        AdminScheduleItem.objects.create(
+            kind="assessment", title="Platform Scheduled Test",
+            college_name=self.college.college_name, date="2026-10-02",
+        )
+        response = self.client.get(reverse("college_dashboard"))
+        self.assertEqual(response.context["total_assessments"], 1)
+
         OnlineTest.objects.create(
             college=self.college, title="Scheduled Python Test",
             opens_at=timezone.now(), closes_at=timezone.now() + timedelta(hours=1),
         )
         response = self.client.get(reverse("college_dashboard"))
-        self.assertEqual(response.context["total_assessments"], 1)
+        self.assertEqual(response.context["total_assessments"], 2)
 
     def test_college_admin_can_update_location_academic_year_and_semester(self):
         response = self.client.post(reverse("college_settings"), {
