@@ -2654,6 +2654,13 @@ def college_attendance(request):
     elif selected_department and selected_department not in available_departments:
         selected_department = ""
     students = _college_student_accounts(profile, selected_department)
+    # Keep the attendance sheet and its CSV/PDF exports together by department,
+    # then alphabetically by student within each department.
+    students.sort(key=lambda student: (
+        _department_sort_key(_canonical_department_name(student.department)),
+        (student.user.get_full_name() or student.user.username).casefold(),
+        student.pk,
+    ))
 
     if request.method == "GET" and request.GET.get("download") == "attendance":
         attendance_by_student = {

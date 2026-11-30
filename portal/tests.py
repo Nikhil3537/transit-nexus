@@ -473,6 +473,19 @@ class CollegePageRecordManagementTests(TestCase):
         response = self.client.get(reverse("college_dashboard"))
         self.assertEqual(response.context["total_assessments"], 2)
 
+    def test_attendance_sheet_sorts_students_by_department_then_name(self):
+        ece_user = User.objects.create_user(username="attendance-ece", first_name="Asha", password="test-pass")
+        cse_user = User.objects.create_user(username="attendance-cse", first_name="Zara", password="test-pass")
+        StudentProfile.objects.create(user=ece_user, college=self.college, department="ECE")
+        StudentProfile.objects.create(user=cse_user, college=self.college, department="CSE")
+
+        response = self.client.get(reverse("college_attendance"))
+
+        self.assertEqual(
+            [(student.department, student.user.first_name) for student in response.context["students"]],
+            [("CSE", "Zara"), ("ECE", "Asha")],
+        )
+
     def test_college_admin_can_update_location_academic_year_and_semester(self):
         response = self.client.post(reverse("college_settings"), {
             "college_name": "North College",
