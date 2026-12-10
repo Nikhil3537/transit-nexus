@@ -943,7 +943,12 @@ def college_dashboard(request):
         "values": [float(t.avg_percentage) for t in trend],
     })
 
-    top_departments = sorted(departments, key=lambda d: _department_sort_key(d.name or d.code))[:3]
+    # This panel is a performance leaderboard, so rank the highest averages
+    # first.  Keep the usual department ordering as a deterministic tiebreaker.
+    top_departments = sorted(
+        departments,
+        key=lambda d: (-float(d.avg_performance or 0), _department_sort_key(d.name or d.code)),
+    )[:3]
     quick_reports = profile.quick_reports.all()
 
     context = {
