@@ -676,7 +676,15 @@ def _college_student_accounts(profile, department_scope=""):
     return unique_accounts
 
 
-def _college_unique_student_count(profile, department_scope="", semester_scope=""):
+def _student_matches_academic_year(student, academic_year_scope, college_academic_year):
+    """Match a student's assigned year, falling back to the college's current year."""
+    if not academic_year_scope:
+        return True
+    effective_year = (student.academic_year or college_academic_year or "").strip()
+    return effective_year == academic_year_scope
+
+
+def _college_unique_student_count(profile, department_scope="", semester_scope="", academic_year_scope=""):
     """Count one student per college/department identity across all data sources."""
     keys = set()
     accounts = profile.student_accounts.select_related("user")
@@ -690,15 +698,21 @@ def _college_unique_student_count(profile, department_scope="", semester_scope="
     for student in accounts:
         if not _semester_matches(student.semester_label, semester_scope, profile.semester_label):
             continue
+        if not _student_matches_academic_year(student, academic_year_scope, profile.academic_year):
+            continue
         keys.add(_student_identity_key(
             student.user.get_full_name() or student.user.username,
             student.department,
         ))
     for student in manual_students:
+        if academic_year_scope and academic_year_scope != profile.academic_year:
+            continue
         if semester_scope and not _semester_matches("", semester_scope, profile.semester_label):
             continue
         keys.add(_student_identity_key(student.name, student.department))
     for record in records:
+        if academic_year_scope and academic_year_scope != profile.academic_year:
+            continue
         if semester_scope and not _semester_matches("", semester_scope, profile.semester_label):
             continue
         keys.add(_student_identity_key(record.name, record.department))
@@ -733,11 +747,14 @@ def _unmatched_admin_student_records(profile):
     return unmatched
 
 
-def _department_summary_rows(profile, semester_scope=""):
+def _department_summary_rows(profile, semester_scope="", academic_year_scope=""):
     summary = {}
     admin_records_by_name = _admin_student_records_by_name(profile)
 
-    include_college_defaults = not semester_scope or _semester_matches(profile.semester_label, semester_scope, profile.semester_label)
+    include_college_defaults = (
+        (not semester_scope or _semester_matches(profile.semester_label, semester_scope, profile.semester_label))
+        and (not academic_year_scope or academic_year_scope == profile.academic_year)
+    )
     for department in (profile.departments.all() if include_college_defaults else []):
         department_name = _canonical_department_name(department.name or department.code)
         if not department_name:
@@ -781,6 +798,8 @@ def _department_summary_rows(profile, semester_scope=""):
         "enrollments", "attendance_records", "daily_attendance", "assessments"
     ).all():
         if not _semester_matches(student.semester_label, semester_scope, profile.semester_label):
+            continue
+        if not _student_matches_academic_year(student, academic_year_scope, profile.academic_year):
             continue
         student_name = (student.user.get_full_name() or student.user.username).strip().casefold()
         matching_records = admin_records_by_name.get(student_name, [])
@@ -826,6 +845,8 @@ def _department_summary_rows(profile, semester_scope=""):
     unmatched_admin_keys = set()
     for records in admin_records_by_name.values():
         for record in records:
+            if academic_year_scope and academic_year_scope != profile.academic_year:
+                continue
             if semester_scope and not _semester_matches("", semester_scope, profile.semester_label):
                 continue
             department_name = _canonical_department_name(record.department) or "Unassigned"
@@ -839,6 +860,8 @@ def _department_summary_rows(profile, semester_scope=""):
 
     manual_student_keys = set()
     for student in profile.students.all().order_by("name", "pk"):
+        if academic_year_scope and academic_year_scope != profile.academic_year:
+            continue
         if semester_scope and not _semester_matches("", semester_scope, profile.semester_label):
             continue
         department_name = _canonical_department_name(student.department)
@@ -855,6 +878,8 @@ def _department_summary_rows(profile, semester_scope=""):
         entry["attendance_classes"] += 100
 
     for assessment in profile.assessments.all():
+        if academic_year_scope and academic_year_scope != profile.academic_year:
+            continue
         if semester_scope and not _semester_matches("", semester_scope, profile.semester_label):
             continue
         department_name = _canonical_department_name(assessment.department)
@@ -901,15 +926,16 @@ def college_dashboard(request):
     profile = _college_workspace(request)
     selected_semester = request.GET.get("semester", "").strip() or profile.semester_label
     selected_academic_year = request.GET.get("academic_year", "").strip() or profile.academic_year
-    departments = (
-        _department_summary_rows(profile, selected_semester)
-        if selected_academic_year == profile.academic_year else []
+    departments = _department_summary_rows(
+        profile, selected_semester, selected_academic_year,
     )
     department_scope = _college_department_scope(request)
     if department_scope:
         departments = [d for d in departments if _canonical_department_name(d.name) == department_scope]
 
-    tracked_students = _college_unique_student_count(profile, department_scope, selected_semester)
+    tracked_students = _college_unique_student_count(
+        profile, department_scope, selected_semester, selected_academic_year,
+    )
     total_students = tracked_students or sum(d.total_students for d in departments)
     if departments:
         avg_performance = round(sum(float(d.avg_performance) * d.total_students for d in departments) / total_students, 1) if total_students else 0
@@ -954,7 +980,7 @@ def college_dashboard(request):
     context = {
         "profile": profile,
         "page_title": f"{profile.college_name} — Dashboard",
-        "page_subtitle": f"Academic Year: {profile.academic_year} · {selected_semester}",
+        "page_subtitle": f"Academic Year: {selected_academic_year} · {selected_semester}",
         "user_role_label": _college_role_label(request),
         **_nav_context(COLLEGE_NAV, "Dashboard", "TRANSIT NEXUS", "LEARN · ASSESS · GROW"),
         "departments": departments,
@@ -972,6 +998,7 @@ def college_dashboard(request):
         "selected_semester": selected_semester,
         "academic_year_choices": ACADEMIC_YEAR_CHOICES,
         "selected_academic_year": selected_academic_year,
+        "has_dashboard_data": bool(departments),
     }
     return render(request, "portal/college_dashboard.html", context)
 

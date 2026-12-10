@@ -473,6 +473,31 @@ class CollegePageRecordManagementTests(TestCase):
         response = self.client.get(reverse("college_dashboard"))
         self.assertEqual(response.context["total_assessments"], 2)
 
+    def test_college_dashboard_filters_data_by_academic_year_and_semester(self):
+        selected_user = User.objects.create_user(username="selected-scope", password="test-pass")
+        selected_student = StudentProfile.objects.create(
+            user=selected_user, college=self.college, department="CSE",
+            academic_year="2025-27", semester_label="Semester 3",
+        )
+        Assessment.objects.create(
+            student=selected_student, name="Selected Scope Test", subject="Python", score=88,
+            date="2026-10-01", status="completed",
+        )
+        other_user = User.objects.create_user(username="other-scope", password="test-pass")
+        StudentProfile.objects.create(
+            user=other_user, college=self.college, department="ECE",
+            academic_year="2025-27", semester_label="Semester 4",
+        )
+
+        response = self.client.get(reverse("college_dashboard"), {
+            "academic_year": "2025-27", "semester": "Semester 3",
+        })
+
+        self.assertEqual(response.context["total_students"], 1)
+        self.assertEqual(response.context["selected_academic_year"], "2025-27")
+        self.assertEqual(response.context["selected_semester"], "Semester 3")
+        self.assertEqual([department.name for department in response.context["departments"]], ["CSE"])
+
     def test_attendance_sheet_sorts_students_by_department_then_name(self):
         ece_user = User.objects.create_user(username="attendance-ece", first_name="Asha", password="test-pass")
         cse_user = User.objects.create_user(username="attendance-cse", first_name="Zara", password="test-pass")

@@ -8,9 +8,14 @@
         {% for value, label in academic_year_choices %}<option value="{{ value }}" {% if value == selected_academic_year %}selected{% endif %}>{{ label }}</option>{% endfor %}
       </select>
     </label>
+    <label>Semester
+      <select name="semester" onchange="this.form.submit()">
+        {% for semester in semester_options %}<option value="{{ semester }}" {% if semester == selected_semester %}selected{% endif %}>{{ semester }}</option>{% endfor %}
+      </select>
+    </label>
     <noscript><button class="btn btn-primary" type="submit">Apply</button></noscript>
   </form>
-  {% if selected_academic_year != profile.academic_year %}<p class="muted">No data is available for this college in the selected academic year.</p>{% endif %}
+  {% if not has_dashboard_data %}<p class="muted">No dashboard data is available for the selected academic year and semester.</p>{% endif %}
 </section>
 
 <section class="stat-grid" style="grid-template-columns: repeat(5, 1fr);">
