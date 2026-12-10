@@ -20,5 +20,11 @@ services:
         generateValue: true
       - key: DEBUG
         value: "false"
+      # Required for Django to accept requests and form submissions at the
+      # public custom domain after it has been attached in Render.
+      - key: ALLOWED_HOSTS
+        value: "transit-nexus.com,www.transit-nexus.com"
+      - key: CSRF_TRUSTED_ORIGINS
+        value: "https://transit-nexus.com,https://www.transit-nexus.com"
       - key: WEB_CONCURRENCY
         value: "2"

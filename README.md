@@ -112,6 +112,27 @@ single-file database and can lock when many students log in or submit data at
 the same time. The development SQLite fallback uses WAL and a busy timeout,
 but it is not a production database.
 
+### Custom domain: `transit-nexus.com`
+
+The production service can be served at `https://transit-nexus.com`. In the
+Render dashboard, open the `transit-nexus` web service, go to **Settings →
+Custom Domains**, add `transit-nexus.com`, and follow Render's displayed DNS
+record instructions at the domain registrar. Render will issue and renew the
+TLS certificate after verification. Add `www.transit-nexus.com` too only if
+you want it to resolve; Render redirects one of the two hostnames to the
+other.
+
+The Render Blueprint and `.env.example` include the required Django settings:
+
+```text
+ALLOWED_HOSTS=transit-nexus.com,www.transit-nexus.com
+CSRF_TRUSTED_ORIGINS=https://transit-nexus.com,https://www.transit-nexus.com
+```
+
+Set the same values in the existing Render service's environment if it was
+created outside the Blueprint, then deploy. The `transit-nexus.onrender.com`
+address remains assigned by Render, so share the custom URL as the public one.
+
 ## Controlled user access
 
 Create accounts as pending so they cannot log in until an administrator
