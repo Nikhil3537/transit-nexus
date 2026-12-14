@@ -2408,12 +2408,14 @@ def college_departments(request):
     return render(request, "portal/college_departments.html", ctx)
 
 
-def _college_student_rows(profile, department_scope=""):
+def _college_student_rows(profile, department_scope="", semester_scope=""):
     rows = []
     admin_records_by_name = _admin_student_records_by_name(profile)
     student_accounts = _college_student_accounts(profile, department_scope)
     account_keys = set()
     for student in student_accounts:
+        if not _semester_matches(student.semester_label, semester_scope, profile.semester_label):
+            continue
         student_name = (student.user.get_full_name() or student.user.username).strip().casefold()
         matching_records = admin_records_by_name.get(student_name, [])
         matching_record = matching_records.pop(0) if matching_records else None
@@ -2429,6 +2431,11 @@ def _college_student_rows(profile, department_scope=""):
             "department": _canonical_department_name(
                 student.department or (matching_record.department if matching_record else "")
             ) or "Unassigned",
+            "semester": (
+                student.semester_label
+                if student.semester_label and student.semester_label.casefold() != "current semester"
+                else profile.semester_label
+            ) or "Unassigned",
             "avg_score": round(sum(assessment_scores) / len(assessment_scores), 1) if assessment_scores else 0,
             "attendance_pct": 0,
             "read_only": True,
@@ -2442,6 +2449,10 @@ def _college_student_rows(profile, department_scope=""):
         manual_students = manual_students.filter(department__iexact=department_scope)
     manual_keys = set()
     for record in manual_students.order_by("name", "pk"):
+        # Legacy manual records predate per-student semesters, so they belong
+        # to the college's currently configured semester.
+        if not _semester_matches("", semester_scope, profile.semester_label):
+            continue
         key = _student_identity_key(record.name, record.department)
         if key in account_keys or key in manual_keys:
             continue
@@ -2450,12 +2461,17 @@ def _college_student_rows(profile, department_scope=""):
             "pk": record.pk,
             "name": record.name,
             "department": _canonical_department_name(record.department),
+            "semester": profile.semester_label or "Unassigned",
             "avg_score": record.avg_score,
             "attendance_pct": record.attendance_pct,
             "read_only": False,
             "student_account": False,
         })
-    rows.sort(key=lambda item: item["name"].casefold())
+    rows.sort(key=lambda item: (
+        _semester_sort_key(item["semester"]),
+        _department_sort_key(item["department"]),
+        item["name"].casefold(),
+    ))
     return rows
 
 
@@ -2588,7 +2604,18 @@ def college_students(request):
             response = HttpResponse(pdf, content_type="application/pdf")
             response["Content-Disposition"] = f'attachment; filename="transit-nexus-{user.username}-credentials.pdf"'
             return response
-    students = _college_student_rows(profile, _college_department_scope(request))
+    selected_semester = request.GET.get("semester", "").strip()
+    all_students = _college_student_rows(profile, _college_department_scope(request))
+    semester_options = sorted(
+        {student["semester"] for student in all_students if student["semester"] != "Unassigned"}
+        | {profile.semester_label},
+        key=_semester_sort_key,
+    )
+    if selected_semester and selected_semester not in semester_options:
+        selected_semester = ""
+    students = _college_student_rows(
+        profile, _college_department_scope(request), selected_semester
+    )
     raw_department_options = {_canonical_department_name(student["department"]) for student in students if student["department"] != "—" and student["department"]}
     department_options = sorted(raw_department_options, key=_department_sort_key)
     selected_department = _canonical_department_name(request.GET.get("department", "").strip())
@@ -2599,17 +2626,26 @@ def college_students(request):
     elif selected_department:
         selected_department = ""
     student_groups = []
-    for department in department_options:
-        department_students = [student for student in students if student["department"] == department]
-        if department_students:
-            student_groups.append({"name": department, "students": department_students})
+    for semester in sorted({student["semester"] for student in students}, key=_semester_sort_key):
+        for department in department_options:
+            department_students = [
+                student for student in students
+                if student["semester"] == semester and student["department"] == department
+            ]
+            if department_students:
+                student_groups.append({
+                    "semester": semester,
+                    "department": department,
+                    "students": department_students,
+                })
     management = _college_record_context(request, profile, CollegeStudent, CollegeStudentForm, "college_students")
     if not isinstance(management, dict):
         return management
     ctx = _page_ctx(profile, COLLEGE_NAV, "Student Performance", "Student Performance",
                     f"{len(students)} students tracked", "College Admin", students=students,
                     student_groups=student_groups, department_options=department_options,
-                    selected_department=selected_department, account_form=account_form,
+                    selected_department=selected_department, semester_options=semester_options,
+                    selected_semester=selected_semester, account_form=account_form,
                     csv_dataset="students", **management)
     return render(request, "portal/college_students.html", ctx)
 
