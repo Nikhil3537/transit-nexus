@@ -1,5 +1,6 @@
 import csv
 import io
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core import mail
@@ -177,6 +178,21 @@ class BulkImportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "already exists")
         self.assertFalse(User.objects.filter(username="new-student").exists())
+
+    def test_unexpected_student_import_error_is_shown_without_a_server_error(self):
+        college_user = User.objects.create_user(username="bulk-error-college", password="test-pass")
+        CollegeProfile.objects.create(user=college_user, college_name="North College")
+        content = (
+            "username,password,first_name,last_name,email,college_name,department\n"
+            "import-error,pass,Asha,Student,asha@example.com,North College,CSE\n"
+        )
+
+        with patch("portal.views.User.objects.create_user", side_effect=RuntimeError("database failure")):
+            response = self.upload("students", content)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Import failed unexpectedly")
+        self.assertFalse(User.objects.filter(username="import-error").exists())
 
     def test_admin_can_approve_all_imported_accounts_at_once(self):
         pending_one = User.objects.create_user(username="pending-one", password="test-pass", is_active=False)

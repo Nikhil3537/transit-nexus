@@ -2030,8 +2030,14 @@ def bulk_import(request):
                             messages.success(request, f"Imported {len(rows)} pending {role} account(s). Review and approve them in Users & Roles.")
                             return redirect("bulk_import")
                         errors.append("The database is busy. Stop any other Django server, shell, or import process and try again.")
-            except (UnicodeDecodeError, csv.Error, ValueError, KeyError, ImportError) as error:
+            except (IntegrityError, OperationalError, UnicodeDecodeError, csv.Error, ValueError, KeyError, ImportError) as error:
                 errors.append(str(error) or "Could not read that file. Use a valid UTF-8 CSV or .xlsx Excel file.")
+            except Exception:
+                # A malformed workbook or an unexpected database constraint must
+                # never become an HTTP 500. The transaction above rolls back all
+                # rows and the traceback remains available in the service logs.
+                logger.exception("Bulk %s import failed for user %s", role, request.user.username)
+                errors.append("Import failed unexpectedly. No student accounts were created; please check the file and try again.")
 
     ctx["errors"] = errors
     ctx["template_roles"] = templates.keys()
