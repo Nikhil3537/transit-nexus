@@ -983,6 +983,32 @@ class CollegeCSVUploadTests(TestCase):
         self.assertRedirects(response, reverse("college_assessments"))
         self.assertFalse(CollegeAssessment.objects.filter(college=self.college).exists())
 
+    def test_college_can_import_student_accounts_from_csv(self):
+        template = self.client.get(reverse("college_csv_upload", args=["student_accounts"]), {"template": "1"})
+        self.assertEqual(template.status_code, 200)
+        self.assertEqual(template["Content-Type"].split(";")[0], "text/csv")
+
+        response = self.upload(
+            "student_accounts",
+            "username,password,first_name,last_name,email,phone,department,semester_label\n"
+            "mina-01,pass,Mina,Rao,mina@example.com,9999999999,CSE,Semester 1\n",
+        )
+
+        self.assertRedirects(response, reverse("college_students"))
+        student = StudentProfile.objects.get(user__username="mina-01")
+        self.assertEqual(student.college, self.college)
+        self.assertEqual(student.department, "CSE")
+        self.assertTrue(student.must_change_password)
+
+    def test_invalid_student_account_import_creates_no_accounts(self):
+        response = self.upload(
+            "student_accounts",
+            "username,password,first_name,email,department\nvalid,pass,Valid,valid@example.com,CSE\ninvalid,x,Invalid,invalid@example.com,CSE\n",
+        )
+
+        self.assertRedirects(response, reverse("college_students"))
+        self.assertFalse(User.objects.filter(username__in=["valid", "invalid"]).exists())
+
     def test_uploaded_student_results_update_the_college_dashboard(self):
         student_user = User.objects.create_user(username="result-student", password="test-pass")
         StudentProfile.objects.create(

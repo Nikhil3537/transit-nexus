@@ -3,10 +3,10 @@
 {% block content %}
 <section class="panel">
   <div class="panel-head"><h3>Bulk Import Student Accounts</h3><span class="muted">Students will be assigned to {{ profile.college_name }} automatically.</span></div>
-  <p class="muted">Use the CSV template with username, password, first name, last name, email, phone, and department. Do not include a college column.</p>
+  <p class="muted">Use the CSV template with username, password, first name, last name, email, phone, department, and optional semester. Leave password blank to generate one automatically. Do not include a college column.</p>
   <form method="post" enctype="multipart/form-data" action="{% url 'college_csv_upload' 'student_accounts' %}" class="form-grid">
     {% csrf_token %}
-    <label>Student accounts CSV<input type="file" name="file" accept=".csv,text/csv" required></label>
+    <label>Student accounts CSV or Excel<input type="file" name="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label>
     <div style="display:flex; gap:0.75rem; align-items:end; flex-wrap:wrap;">
       <button class="btn btn-primary" type="submit">Import Student Accounts</button>
       <a class="btn btn-secondary" href="{% url 'college_csv_upload' 'student_accounts' %}?template=1">Download CSV template</a>

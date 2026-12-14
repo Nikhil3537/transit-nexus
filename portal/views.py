@@ -13,7 +13,7 @@ from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.db import OperationalError, connections, transaction
+from django.db import IntegrityError, OperationalError, connections, transaction
 from django.db.models import Q, Avg
 from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, render, redirect
@@ -2185,6 +2185,7 @@ COLLEGE_CSV_IMPORTS = {
 }
 
 COLLEGE_UPLOAD_PAGE = {
+    "student_accounts": "college_students",
     "students": "college_students",
     "student_results": "college_assessments",
     "student_attendance": "college_attendance",
@@ -2197,6 +2198,92 @@ COLLEGE_UPLOAD_PAGE = {
     "faculty": "college_faculty",
     "reports": "college_reports",
 }
+
+
+def _import_college_student_accounts(request, uploaded):
+    """Create student portal accounts for the signed-in college only."""
+    profile = _college_workspace(request)
+    required = {"username", "first_name", "email", "department"}
+
+    try:
+        raw_headers, spreadsheet_rows = _spreadsheet_rows(uploaded)
+        headers = [str(header or "").strip().lower() for header in raw_headers]
+        if not headers or any(not header for header in headers) or len(headers) != len(set(headers)):
+            raise ValueError("CSV must have one unique, non-empty header for each column.")
+        missing = sorted(required - set(headers))
+        if missing:
+            raise ValueError("Missing required columns: " + ", ".join(missing))
+
+        rows = []
+        errors = []
+        seen_usernames = set()
+        for row_number, raw_row in enumerate(spreadsheet_rows, start=2):
+            row = {
+                (key or "").strip().lower(): _cell_text(value)
+                for key, value in raw_row.items() if key is not None
+            }
+            if not any(row.values()):
+                continue
+            username = row.get("username", "")
+            for field in required:
+                if not row.get(field):
+                    errors.append(f"Row {row_number}: {field} is required.")
+            if username:
+                username_key = username.casefold()
+                if username_key in seen_usernames:
+                    errors.append(f"Row {row_number}: duplicate username '{username}' in this file.")
+                seen_usernames.add(username_key)
+            password = row.get("password", "")
+            if password and not TEMPORARY_PASSWORD_MIN_LENGTH <= len(password) <= TEMPORARY_PASSWORD_MAX_LENGTH:
+                errors.append(f"Row {row_number}: temporary passwords must be 4 or 5 characters.")
+            if row.get("email"):
+                try:
+                    validate_email(row["email"])
+                except ValidationError:
+                    errors.append(f"Row {row_number}: email is invalid.")
+            rows.append((row_number, row))
+
+        if len(rows) > 10000:
+            errors.append("A single import can contain at most 10,000 records.")
+        if not rows:
+            errors.append("The CSV file contains no data rows.")
+
+        usernames = [row["username"] for _, row in rows if row.get("username")]
+        existing = set(User.objects.filter(username__in=usernames).values_list("username", flat=True))
+        for row_number, row in rows:
+            if row.get("username") in existing:
+                errors.append(f"Row {row_number}: username '{row['username']}' already exists.")
+        if errors:
+            for error in errors[:30]:
+                messages.error(request, error)
+            return redirect("college_students")
+
+        with transaction.atomic():
+            for _, row in rows:
+                user = User.objects.create_user(
+                    username=row["username"],
+                    password=row.get("password") or _generate_temporary_password(),
+                    first_name=row["first_name"],
+                    last_name=row.get("last_name", ""),
+                    email=row["email"],
+                    is_active=True,
+                )
+                StudentProfile.objects.create(
+                    user=user, college=profile, department=row["department"],
+                    phone=row.get("phone", ""),
+                    semester_label=row.get("semester_label") or profile.semester_label,
+                    must_change_password=True,
+                )
+                AdminStudentRecord.objects.create(
+                    name=user.get_full_name() or user.username,
+                    college_name=profile.college_name,
+                    department=row["department"], status="Active",
+                )
+        messages.success(request, f"Imported {len(rows)} student account(s) for {profile.college_name}.")
+    except (IntegrityError, OperationalError, UnicodeDecodeError, csv.Error, ValueError, KeyError, ImportError) as error:
+        messages.error(request, str(error) or "Could not import that file. Use a valid CSV or .xlsx spreadsheet.")
+
+    return redirect("college_students")
 
 
 def _import_student_dashboard_rows(request, dataset, config, uploaded):
@@ -2306,6 +2393,27 @@ def _import_student_dashboard_rows(request, dataset, config, uploaded):
 
 @college_account_required
 def college_csv_upload(request, dataset):
+    student_account_headers = [
+        "username", "password", "first_name", "last_name", "email", "phone", "department", "semester_label",
+    ]
+    if dataset == "student_accounts":
+        if request.method == "GET" and request.GET.get("template") == "1":
+            output = io.StringIO(newline="")
+            csv.writer(output).writerow(student_account_headers)
+            response = HttpResponse(output.getvalue(), content_type="text/csv; charset=utf-8")
+            response["Content-Disposition"] = 'attachment; filename="student_accounts_template.csv"'
+            return response
+        if request.method != "POST":
+            return HttpResponseForbidden("Upload a CSV or Excel file using the college page form.")
+        uploaded = request.FILES.get("file")
+        if not uploaded:
+            messages.error(request, "Choose a CSV or Excel file to upload.")
+            return redirect("college_students")
+        if uploaded.size > 5 * 1024 * 1024:
+            messages.error(request, "CSV and Excel files must be 5 MB or smaller.")
+            return redirect("college_students")
+        return _import_college_student_accounts(request, uploaded)
+
     config = COLLEGE_CSV_IMPORTS.get(dataset)
     if config is None:
         raise Http404("Unknown college data type.")
