@@ -643,6 +643,23 @@ class CollegePageRecordManagementTests(TestCase):
         self.assertEqual(departments[0].name, "Computer Science and Engineering")
         self.assertEqual(departments[0].total_students, 1)
 
+    def test_dashboard_does_not_count_unmatched_admin_student_records(self):
+        student_user = User.objects.create_user(
+            username="live-student", password="test-pass", first_name="Live",
+        )
+        StudentProfile.objects.create(
+            user=student_user, college=self.college, department="Engineering",
+        )
+        AdminStudentRecord.objects.create(
+            name="Deleted Student", college_name=self.college.college_name,
+            department="Nursing",
+        )
+
+        response = self.client.get(reverse("college_dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["total_students"], 1)
+
     def test_college_admin_can_create_student_account_for_own_college(self):
         response = self.client.post(reverse("college_students"), {
             "action": "create_account",

@@ -685,15 +685,18 @@ def _student_matches_academic_year(student, academic_year_scope, college_academi
 
 
 def _college_unique_student_count(profile, department_scope="", semester_scope="", academic_year_scope=""):
-    """Count one student per college/department identity across all data sources."""
+    """Count current student accounts and manually managed student rows.
+
+    ``AdminStudentRecord`` is an import/audit companion to a student account,
+    not an independent enrolment.  Including unmatched companion rows here
+    makes a deleted student continue to contribute to dashboard totals.
+    """
     keys = set()
     accounts = profile.student_accounts.select_related("user")
     manual_students = profile.students.all()
-    records = AdminStudentRecord.objects.filter(college_name__iexact=profile.college_name)
     if department_scope:
         accounts = accounts.filter(department__iexact=department_scope)
         manual_students = manual_students.filter(department__iexact=department_scope)
-        records = records.filter(department__iexact=department_scope)
 
     for student in accounts:
         if not _semester_matches(student.semester_label, semester_scope, profile.semester_label):
@@ -710,12 +713,6 @@ def _college_unique_student_count(profile, department_scope="", semester_scope="
         if semester_scope and not _semester_matches("", semester_scope, profile.semester_label):
             continue
         keys.add(_student_identity_key(student.name, student.department))
-    for record in records:
-        if academic_year_scope and academic_year_scope != profile.academic_year:
-            continue
-        if semester_scope and not _semester_matches("", semester_scope, profile.semester_label):
-            continue
-        keys.add(_student_identity_key(record.name, record.department))
     return len(keys)
 
 
@@ -841,22 +838,6 @@ def _department_summary_rows(profile, semester_scope="", academic_year_scope="")
             assessment.name.casefold() for assessment in student.assessments.all()
         )
         entry["live_assessments"] = len(assessment_names)
-
-    unmatched_admin_keys = set()
-    for records in admin_records_by_name.values():
-        for record in records:
-            if academic_year_scope and academic_year_scope != profile.academic_year:
-                continue
-            if semester_scope and not _semester_matches("", semester_scope, profile.semester_label):
-                continue
-            department_name = _canonical_department_name(record.department) or "Unassigned"
-            student_key = _student_identity_key(record.name, department_name)
-            if student_key in live_student_keys or student_key in unmatched_admin_keys:
-                continue
-            unmatched_admin_keys.add(student_key)
-            entry = get_entry(department_name)
-            entry["live_students"] += 1
-            entry["performance_values"].append(float(record.performance_pct or 0))
 
     manual_student_keys = set()
     for student in profile.students.all().order_by("name", "pk"):
