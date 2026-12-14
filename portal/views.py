@@ -1892,6 +1892,11 @@ def bulk_import(request):
                 else:
                     rows = []
                     seen_usernames = set()
+                    # A college can have several role accounts (principal, HOD,
+                    # placement, etc.) that share its displayed name.  Students
+                    # must always belong to the one top-level workspace, rather
+                    # than looking up a CollegeProfile by name during saving.
+                    college_workspaces = {}
                     existing_usernames = {
                         username.casefold() for username in User.objects.values_list("username", flat=True)
                     }
@@ -1943,10 +1948,20 @@ def bulk_import(request):
                         for field in required - {"username", "password"}:
                             if not row.get(field):
                                 errors.append(f"Row {row_number}: {field} is required.")
-                        if role == "students" and row.get("college_name") and not CollegeProfile.objects.filter(
-                            college_name__iexact=row["college_name"],
-                        ).exists():
-                            errors.append(f"Row {row_number}: college '{row['college_name']}' has no college account.")
+                        if role == "students" and row.get("college_name"):
+                            college_key = row["college_name"].casefold()
+                            workspace = college_workspaces.get(college_key)
+                            if workspace is None:
+                                workspace = CollegeProfile.objects.filter(
+                                    college_name__iexact=row["college_name"],
+                                    workspace__isnull=True,
+                                ).first()
+                                if workspace is not None:
+                                    college_workspaces[college_key] = workspace
+                            if workspace is None:
+                                errors.append(f"Row {row_number}: college '{row['college_name']}' has no college account.")
+                            else:
+                                row["college_workspace_id"] = workspace.pk
                         rows.append((row_number, row))
 
                     if len(rows) > 10000:
@@ -1974,7 +1989,7 @@ def bulk_import(request):
                                             is_active=(role == "students"),
                                         )
                                         if role == "students":
-                                            student_college = CollegeProfile.objects.get(college_name__iexact=row["college_name"])
+                                            student_college = CollegeProfile.objects.get(pk=row["college_workspace_id"])
                                             StudentProfile.objects.create(
                                                 user=user, college=student_college, department=row["department"],
                                                 phone=row.get("phone", ""), must_change_password=True,

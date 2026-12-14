@@ -149,6 +149,27 @@ class BulkImportTests(TestCase):
         })
         self.assertRedirects(login_response, reverse("password_change"))
 
+    def test_student_import_uses_college_workspace_when_role_accounts_share_the_name(self):
+        college_user = User.objects.create_user(username="workspace-college", password="test-pass")
+        college = CollegeProfile.objects.create(user=college_user, college_name="North College")
+        CollegeProfile.objects.create(
+            user=User.objects.create_user(username="north-principal", password="test-pass"),
+            workspace=college,
+            account_role="principal",
+            college_name=college.college_name,
+        )
+
+        response = self.upload(
+            "students",
+            "username,password,first_name,last_name,email,college_name,department\n"
+            "north-student,pass,Asha,Student,asha@example.com,North College,CSE\n",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(StudentProfile.objects.filter(
+            user__username="north-student", college=college, department="CSE",
+        ).exists())
+
     def test_student_import_rejects_provided_passwords_outside_four_to_five_characters(self):
         college_user = User.objects.create_user(username="password-rule-college", password="test-pass")
         CollegeProfile.objects.create(user=college_user, college_name="North College")
