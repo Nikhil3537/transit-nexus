@@ -30,6 +30,7 @@ urlpatterns = [
     path("college-dashboard/", views.college_dashboard, name="college_dashboard"),
     path("college/departments/", views.college_departments, name="college_departments"),
     path("college/students/", views.college_students, name="college_students"),
+    path("college/certificates/bulk-import/", views.college_certificate_bulk_import, name="college_certificate_bulk_import"),
     path("college/assessments/", views.college_assessments, name="college_assessments"),
     path("college/attendance/", views.college_attendance, name="college_attendance"),
     path("college/programs/", views.college_programs, name="college_programs"),

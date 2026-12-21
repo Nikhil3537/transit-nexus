@@ -4,11 +4,13 @@ import json
 import logging
 import time
 import secrets
+import zipfile
 from datetime import date, datetime
 from functools import wraps
 from urllib.parse import quote
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.contrib.auth.decorators import login_required
@@ -38,7 +40,7 @@ from .models import (
 )
 from .forms import (
     CollegeAssessmentForm, CollegeExternalTestForm, CollegeInvoiceForm, CollegeProgramForm, CollegeQuickReportForm,
-    CertificateUploadForm, CollegeInvoiceForm, CollegeQuickReportForm, CollegeStudentAccountForm, CollegeStudentForm,
+    CollegeInvoiceForm, CollegeQuickReportForm, CollegeStudentAccountForm, CollegeStudentForm,
     DepartmentAttendanceForm, FacultyForm, OnlineTestForm, PlacementRecordForm, SyllabusCoverageForm,
     TrainingFeedbackForm,
 )
@@ -2190,6 +2192,119 @@ def _college_record_context(request, profile, model, form_class, page_name):
     }
 
 
+CERTIFICATE_IMPORT_HEADERS = [
+    "student_id", "title", "issuer", "issued_date", "credential_id", "filename",
+]
+
+
+@college_account_required
+def college_certificate_bulk_import(request):
+    """Issue many certificate PDFs from a ZIP without exposing files publicly."""
+    profile = _college_workspace(request)
+    if request.method == "GET" and request.GET.get("template") == "1":
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(CERTIFICATE_IMPORT_HEADERS)
+        writer.writerow([
+            "student-username", "Python Foundations", profile.college_name,
+            "2026-12-21", "TN-001", "student-username-certificate.pdf",
+        ])
+        response = HttpResponse(output.getvalue(), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="certificates_template.csv"'
+        return response
+
+    if request.method != "POST":
+        return HttpResponseForbidden("Upload a ZIP file from the College Students page.")
+    uploaded = request.FILES.get("file")
+    if not uploaded or not uploaded.name.lower().endswith(".zip"):
+        messages.error(request, "Choose a ZIP file containing certificates.csv and the certificate PDFs.")
+        return redirect("college_students")
+    if uploaded.size > 25 * 1024 * 1024:
+        messages.error(request, "Certificate ZIP files must be 25 MB or smaller.")
+        return redirect("college_students")
+
+    try:
+        archive = zipfile.ZipFile(uploaded)
+        entries = [entry for entry in archive.infolist() if not entry.is_dir()]
+        if not entries or len(entries) > 1001:
+            raise ValueError("The ZIP must contain certificates.csv and at most 1,000 PDF files.")
+        if any(entry.flag_bits & 0x1 for entry in entries):
+            raise ValueError("Password-protected ZIP files are not supported.")
+        if sum(entry.file_size for entry in entries) > 100 * 1024 * 1024:
+            raise ValueError("The uncompressed certificate files must total 100 MB or less.")
+
+        files_by_name = {entry.filename: entry for entry in entries}
+        if len(files_by_name) != len(entries) or "certificates.csv" not in files_by_name:
+            raise ValueError("The ZIP must contain one root-level file named certificates.csv.")
+        csv_content = archive.read(files_by_name["certificates.csv"]).decode("utf-8-sig")
+        reader = csv.DictReader(io.StringIO(csv_content))
+        headers = [header.strip().lower() for header in (reader.fieldnames or [])]
+        if set(CERTIFICATE_IMPORT_HEADERS) - set(headers):
+            raise ValueError("certificates.csv must include: " + ", ".join(CERTIFICATE_IMPORT_HEADERS))
+
+        students_by_username = {
+            student.user.username.casefold(): student
+            for student in profile.student_accounts.select_related("user")
+        }
+        prepared = []
+        errors = []
+        seen_files = set()
+        for row_number, raw_row in enumerate(reader, start=2):
+            row = {(key or "").strip().lower(): (value or "").strip() for key, value in raw_row.items()}
+            if not any(row.values()):
+                continue
+            student = students_by_username.get(row.get("student_id", "").casefold())
+            filename = row.get("filename", "")
+            if student is None:
+                errors.append(f"Row {row_number}: student_id does not belong to this college.")
+            if not row.get("title") or len(row["title"]) > 150:
+                errors.append(f"Row {row_number}: title is required and must be 150 characters or fewer.")
+            if len(row.get("issuer", "") or profile.college_name) > 120:
+                errors.append(f"Row {row_number}: issuer must be 120 characters or fewer.")
+            if len(row.get("credential_id", "")) > 60:
+                errors.append(f"Row {row_number}: credential_id must be 60 characters or fewer.")
+            try:
+                issued_date = date.fromisoformat(row.get("issued_date", ""))
+            except ValueError:
+                issued_date = None
+                errors.append(f"Row {row_number}: issued_date must use YYYY-MM-DD.")
+            entry = files_by_name.get(filename)
+            if not filename.lower().endswith(".pdf") or entry is None:
+                errors.append(f"Row {row_number}: filename must match a PDF included in the ZIP.")
+            elif entry.file_size > 10 * 1024 * 1024:
+                errors.append(f"Row {row_number}: certificate PDFs must be 10 MB or smaller.")
+            elif filename in seen_files:
+                errors.append(f"Row {row_number}: each PDF can be assigned only once.")
+            else:
+                seen_files.add(filename)
+            if student and issued_date and entry and filename.lower().endswith(".pdf"):
+                pdf_content = archive.read(entry)
+                if not pdf_content.startswith(b"%PDF-"):
+                    errors.append(f"Row {row_number}: {filename} is not a valid PDF.")
+                else:
+                    prepared.append((student, row, issued_date, filename, pdf_content))
+
+        if not prepared:
+            errors.append("certificates.csv contains no certificate rows.")
+        if errors:
+            raise ValueError(" ".join(errors[:20]))
+        with transaction.atomic():
+            for student, row, issued_date, filename, pdf_content in prepared:
+                certificate = Certificate(
+                    student=student,
+                    title=row["title"],
+                    issuer=row.get("issuer") or profile.college_name,
+                    issued_date=issued_date,
+                    credential_id=row.get("credential_id", ""),
+                )
+                certificate.certificate_file.save(filename.rsplit("/", 1)[-1], ContentFile(pdf_content), save=False)
+                certificate.save()
+        messages.success(request, f"Uploaded {len(prepared)} e-certificate(s). Students can now download them from their dashboards.")
+    except (UnicodeDecodeError, csv.Error, ValueError, zipfile.BadZipFile) as error:
+        messages.error(request, str(error) or "Could not import that certificate ZIP file.")
+    return redirect("college_students")
+
+
 COLLEGE_CSV_IMPORTS = {
     "students": {
         "filename": "students_template.csv",
@@ -2738,20 +2853,6 @@ def _student_credentials_pdf(*, student, college_name, portal_url, temporary_pas
 def college_students(request):
     profile = _college_workspace(request)
     account_form = CollegeStudentAccountForm(initial={"semester_label": profile.semester_label})
-    certificate_form = CertificateUploadForm(college=profile, initial={
-        "issuer": profile.college_name,
-        "issued_date": timezone.localdate(),
-    })
-    if request.method == "POST" and request.POST.get("action") == "upload_certificate":
-        certificate_form = CertificateUploadForm(request.POST, request.FILES, college=profile)
-        if certificate_form.is_valid():
-            certificate = certificate_form.save()
-            messages.success(
-                request,
-                f"Certificate uploaded for {certificate.student.user.get_full_name() or certificate.student.user.username}. "
-                "It is now available in the student's Certificates page.",
-            )
-            return redirect("college_students")
     if request.method == "POST" and request.POST.get("action") == "create_account":
         account_form = CollegeStudentAccountForm(request.POST)
         if account_form.is_valid():
@@ -2846,14 +2947,7 @@ def college_students(request):
                     "department": department,
                     "students": department_students,
                 })
-    if request.method == "POST" and request.POST.get("action") == "upload_certificate":
-        management = {
-            "records": profile.students.all(),
-            "edit_record": None,
-            "record_form": CollegeStudentForm(),
-        }
-    else:
-        management = _college_record_context(request, profile, CollegeStudent, CollegeStudentForm, "college_students")
+    management = _college_record_context(request, profile, CollegeStudent, CollegeStudentForm, "college_students")
     if not isinstance(management, dict):
         return management
     ctx = _page_ctx(profile, COLLEGE_NAV, "Student Performance", "Student Performance",
@@ -2861,7 +2955,6 @@ def college_students(request):
                     student_groups=student_groups, department_options=department_options,
                     selected_department=selected_department, semester_options=semester_options,
                     selected_semester=selected_semester, account_form=account_form,
-                    certificate_form=certificate_form,
                     csv_dataset="students", **management)
     return render(request, "portal/college_students.html", ctx)
 

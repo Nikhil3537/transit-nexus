@@ -24,12 +24,12 @@
   </form>
 </section>
 <section class="panel">
-  <div class="panel-head"><h3>Upload E-Certificate</h3><span class="muted">The selected student can download this PDF from their Certificates page.</span></div>
-  <form method="post" enctype="multipart/form-data" class="form-grid">
+  <div class="panel-head"><h3>Bulk Import E-Certificates</h3><span class="muted">Upload certificate PDFs for many students at once.</span></div>
+  <p class="muted">Upload one ZIP containing <code>certificates.csv</code> and its matching PDF files. The CSV uses student usernames and certificate filenames; each student can download only their assigned PDF from the Certificates page.</p>
+  <form method="post" enctype="multipart/form-data" action="{% url 'college_certificate_bulk_import' %}" class="form-grid">
     {% csrf_token %}
-    <input type="hidden" name="action" value="upload_certificate">
-    {% for field in certificate_form %}<label>{{ field.label }}{{ field }}{% if field.help_text %}<small class="muted">{{ field.help_text }}</small>{% endif %}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</label>{% endfor %}
-    <div><button class="btn btn-primary" type="submit"><i class="fa-solid fa-upload"></i> Upload Certificate</button></div>
+    <label>Certificate ZIP file<input type="file" name="file" accept=".zip,application/zip" required><small class="muted">Maximum ZIP size: 25 MB. Each PDF: 10 MB.</small></label>
+    <div style="display:flex; gap:0.75rem; align-items:end; flex-wrap:wrap;"><button class="btn btn-primary" type="submit"><i class="fa-solid fa-file-import"></i> Import E-Certificates</button><a class="btn btn-secondary" href="{% url 'college_certificate_bulk_import' %}?template=1">Download CSV Template</a></div>
   </form>
 </section>
 <section class="panel">
