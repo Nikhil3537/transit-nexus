@@ -725,6 +725,35 @@ def _college_unique_student_count(profile, department_scope="", semester_scope="
     return len(keys)
 
 
+def _college_semester_summary_rows(profile, academic_year_scope=""):
+    """Count students by their assigned semester without combining cohorts."""
+    groups = {}
+    live_student_keys = set()
+    for student in profile.student_accounts.select_related("user"):
+        if not _student_matches_academic_year(student, academic_year_scope, profile.academic_year):
+            continue
+        semester = (student.semester_label or profile.semester_label or "Unassigned").strip()
+        if semester.casefold() == "current semester":
+            semester = profile.semester_label or "Unassigned"
+        groups.setdefault(semester, {"semester": semester, "students": 0})["students"] += 1
+        live_student_keys.add(_student_identity_key(
+            student.user.get_full_name() or student.user.username,
+            student.department,
+        ))
+
+    # Manual entries are legacy records without a semester field, so they are
+    # placed only in the college's current semester and never double-counted.
+    if not academic_year_scope or academic_year_scope == profile.academic_year:
+        semester = profile.semester_label or "Unassigned"
+        for student in profile.students.all():
+            key = _student_identity_key(student.name, student.department)
+            if key in live_student_keys:
+                continue
+            groups.setdefault(semester, {"semester": semester, "students": 0})["students"] += 1
+
+    return sorted(groups.values(), key=lambda group: _semester_sort_key(group["semester"]))
+
+
 def _admin_student_records_by_name(profile):
     records_by_name = {}
     records = AdminStudentRecord.objects.filter(college_name__iexact=profile.college_name).order_by("pk")
@@ -893,6 +922,16 @@ def _department_summary_rows(profile, semester_scope="", academic_year_scope="")
             values["training_hours"] = values["live_training_hours"]
         if values["live_assessments"]:
             values["assessments_taken"] = values["live_assessments"]
+        # Older workspaces sometimes retained a generic Management/MANA row
+        # after MBA was configured. It has no cohort of its own and otherwise
+        # appears as a misleading second department beside MBA.
+        if (
+            values["name"] == "Management"
+            and values["code"].casefold() == "mana"
+            and not values["live_students"]
+            and "MBA (Master of Business Administration)" in summary
+        ):
+            continue
         row = Department(
             pk=values.get("pk"),
             name=values["name"],
@@ -966,6 +1005,7 @@ def college_dashboard(request):
         key=lambda d: (-float(d.avg_performance or 0), _department_sort_key(d.name or d.code)),
     )[:3]
     quick_reports = profile.quick_reports.all()
+    semester_summary = _college_semester_summary_rows(profile, selected_academic_year)
 
     context = {
         "profile": profile,
@@ -984,6 +1024,7 @@ def college_dashboard(request):
         "trend_json": trend_json,
         "top_departments": top_departments,
         "quick_reports": quick_reports,
+        "semester_summary": semester_summary,
         "semester_options": _semester_options(),
         "selected_semester": selected_semester,
         "academic_year_choices": ACADEMIC_YEAR_CHOICES,

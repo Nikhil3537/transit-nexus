@@ -41,6 +41,23 @@
   </div>
 </section>
 
+<section class="panel">
+  <div class="panel-head"><h3>Students by Semester</h3><a href="{% url 'college_students' %}">View students</a></div>
+  <table class="data-table">
+    <thead><tr><th>Semester</th><th>Students</th><th>Action</th></tr></thead>
+    <tbody>
+    {% for group in semester_summary %}
+      <tr>
+        <td>{{ group.semester }}</td><td>{{ group.students }}</td>
+        <td><a class="btn btn-secondary" href="{% url 'college_students' %}?semester={{ group.semester|urlencode }}">View students</a></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="3">No student accounts have been assigned to a semester yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
 <section class="grid-2">
   <div class="panel">
     <div class="panel-head"><h3>Department Performance Overview</h3><a href="{% url 'college_departments' %}">View Detail Report</a></div>
