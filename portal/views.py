@@ -504,6 +504,8 @@ PREFERRED_DEPARTMENT_ORDER = [
     "Architecture & Design",
     "Nursing",
     "Management",
+    "BBA",
+    "MBA (Master of Business Administration)",
 ]
 
 DEPARTMENT_ALIASES = {
@@ -513,7 +515,14 @@ DEPARTMENT_ALIASES = {
     "Allied Health Science": {"Allied Health Science", "Allied Health Sciences"},
     "Architecture & Design": {"Architecture & Design", "Architecture and Design", "B.Arch", "Architecture"},
     "Nursing": {"Nursing", "B.Sc Nursing", "BSc Nursing"},
-    "Management": {"Management", "MBA", "BBA"},
+    # MBA and BBA are distinct programmes.  Keeping them separate prevents an
+    # MBA student's dashboard data from being grouped and displayed as BBA.
+    "Management": {"Management"},
+    "BBA": {"BBA", "Bachelor of Business Administration"},
+    "MBA (Master of Business Administration)": {
+        "MBA", "MBA (Master of Business Administration)",
+        "Master of Business Administration",
+    },
 }
 
 
