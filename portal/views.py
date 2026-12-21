@@ -38,11 +38,11 @@ from .models import (
 )
 from .forms import (
     CollegeAssessmentForm, CollegeExternalTestForm, CollegeInvoiceForm, CollegeProgramForm, CollegeQuickReportForm,
-    CollegeInvoiceForm, CollegeQuickReportForm, CollegeStudentAccountForm, CollegeStudentForm,
+    CertificateUploadForm, CollegeInvoiceForm, CollegeQuickReportForm, CollegeStudentAccountForm, CollegeStudentForm,
     DepartmentAttendanceForm, FacultyForm, OnlineTestForm, PlacementRecordForm, SyllabusCoverageForm,
     TrainingFeedbackForm,
 )
-from dashboard.models import Assessment, DailyAttendance, StudentProfile
+from dashboard.models import Assessment, Certificate, DailyAttendance, StudentProfile
 
 
 logger = logging.getLogger(__name__)
@@ -2654,6 +2654,20 @@ def _student_credentials_pdf(*, student, college_name, portal_url, temporary_pas
 def college_students(request):
     profile = _college_workspace(request)
     account_form = CollegeStudentAccountForm(initial={"semester_label": profile.semester_label})
+    certificate_form = CertificateUploadForm(college=profile, initial={
+        "issuer": profile.college_name,
+        "issued_date": timezone.localdate(),
+    })
+    if request.method == "POST" and request.POST.get("action") == "upload_certificate":
+        certificate_form = CertificateUploadForm(request.POST, request.FILES, college=profile)
+        if certificate_form.is_valid():
+            certificate = certificate_form.save()
+            messages.success(
+                request,
+                f"Certificate uploaded for {certificate.student.user.get_full_name() or certificate.student.user.username}. "
+                "It is now available in the student's Certificates page.",
+            )
+            return redirect("college_students")
     if request.method == "POST" and request.POST.get("action") == "create_account":
         account_form = CollegeStudentAccountForm(request.POST)
         if account_form.is_valid():
@@ -2748,7 +2762,14 @@ def college_students(request):
                     "department": department,
                     "students": department_students,
                 })
-    management = _college_record_context(request, profile, CollegeStudent, CollegeStudentForm, "college_students")
+    if request.method == "POST" and request.POST.get("action") == "upload_certificate":
+        management = {
+            "records": profile.students.all(),
+            "edit_record": None,
+            "record_form": CollegeStudentForm(),
+        }
+    else:
+        management = _college_record_context(request, profile, CollegeStudent, CollegeStudentForm, "college_students")
     if not isinstance(management, dict):
         return management
     ctx = _page_ctx(profile, COLLEGE_NAV, "Student Performance", "Student Performance",
@@ -2756,6 +2777,7 @@ def college_students(request):
                     student_groups=student_groups, department_options=department_options,
                     selected_department=selected_department, semester_options=semester_options,
                     selected_semester=selected_semester, account_form=account_form,
+                    certificate_form=certificate_form,
                     csv_dataset="students", **management)
     return render(request, "portal/college_students.html", ctx)
 

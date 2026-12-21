@@ -902,6 +902,13 @@ def certificates_view(request):
 def download_certificate_view(request, certificate_id):
     profile, _ = StudentProfile.objects.get_or_create(user=request.user)
     certificate = get_object_or_404(profile.certificates, pk=certificate_id)
+    if certificate.certificate_file:
+        filename = certificate.certificate_file.name.rsplit("/", 1)[-1]
+        return FileResponse(
+            certificate.certificate_file.open("rb"),
+            as_attachment=True,
+            filename=filename,
+        )
     content = (
         "Transit Nexus Certificate\n\n"
         f"This certifies that {profile.user.get_full_name() or profile.user.username} "

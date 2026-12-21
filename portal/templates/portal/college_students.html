@@ -24,6 +24,15 @@
   </form>
 </section>
 <section class="panel">
+  <div class="panel-head"><h3>Upload E-Certificate</h3><span class="muted">The selected student can download this PDF from their Certificates page.</span></div>
+  <form method="post" enctype="multipart/form-data" class="form-grid">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="upload_certificate">
+    {% for field in certificate_form %}<label>{{ field.label }}{{ field }}{% if field.help_text %}<small class="muted">{{ field.help_text }}</small>{% endif %}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</label>{% endfor %}
+    <div><button class="btn btn-primary" type="submit"><i class="fa-solid fa-upload"></i> Upload Certificate</button></div>
+  </form>
+</section>
+<section class="panel">
   <div class="panel-head"><h3>{% if edit_record %}Update Student Record{% else %}Add Student Record{% endif %}</h3></div>
   <form method="post" class="form-grid">
     {% csrf_token %}

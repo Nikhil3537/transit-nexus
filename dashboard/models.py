@@ -186,6 +186,12 @@ class Certificate(models.Model):
     issuer = models.CharField(max_length=120, default="Transit Nexus")
     issued_date = models.DateField()
     credential_id = models.CharField(max_length=60, blank=True)
+    certificate_file = models.FileField(
+        upload_to="certificates/%Y/%m/",
+        blank=True,
+        null=True,
+        help_text="The certificate PDF uploaded by the student's college.",
+    )
 
     class Meta:
         ordering = ["-issued_date"]

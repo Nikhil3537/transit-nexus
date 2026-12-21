@@ -12,7 +12,7 @@
       <p>Issued by {{ c.issuer }}</p>
       <p>{{ c.issued_date|date:"d M Y" }}</p>
       {% if c.credential_id %}<p>ID: {{ c.credential_id }}</p>{% endif %}
-      <a href="{% url 'download_certificate' c.pk %}" class="cert-download"><i class="fa-solid fa-download"></i> Download</a>
+      <a href="{% url 'download_certificate' c.pk %}" class="cert-download"><i class="fa-solid fa-download"></i> {% if c.certificate_file %}Download PDF{% else %}Download{% endif %}</a>
     </div>
     {% endfor %}
   </div>

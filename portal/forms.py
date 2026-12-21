@@ -2,6 +2,8 @@ from django import forms
 from django.contrib.auth.models import User
 from django.utils import timezone
 
+from dashboard.models import Certificate, StudentProfile
+
 from .models import (
     AdminInvoice, CollegeAssessment, CollegeProfile, CollegeProgram, CollegeQuickReport, CollegeStudent,
     Department, Faculty, OnlineTest, PlacementRecord, SyllabusCoverage,
@@ -151,6 +153,40 @@ class CollegeStudentAccountForm(forms.Form):
         if User.objects.filter(username=username).exists():
             raise forms.ValidationError("That username is already in use.")
         return username
+
+
+class CertificateUploadForm(forms.ModelForm):
+    """College-only form for issuing one PDF certificate to one of its students."""
+
+    certificate_file = forms.FileField(
+        label="Certificate PDF",
+        help_text="Upload a PDF up to 10 MB.",
+        widget=forms.FileInput(attrs={"accept": "application/pdf,.pdf"}),
+    )
+
+    class Meta:
+        model = Certificate
+        fields = ["student", "title", "issuer", "issued_date", "credential_id", "certificate_file"]
+        widgets = {"issued_date": forms.DateInput(attrs={"type": "date"})}
+
+    def __init__(self, *args, college=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["student"].queryset = StudentProfile.objects.none()
+        if college is not None:
+            self.fields["student"].queryset = StudentProfile.objects.filter(
+                college=college,
+            ).select_related("user").order_by("user__first_name", "user__last_name", "user__username")
+        self.fields["student"].label_from_instance = lambda student: (
+            f"{student.user.get_full_name() or student.user.username} ({student.user.username})"
+        )
+
+    def clean_certificate_file(self):
+        uploaded = self.cleaned_data["certificate_file"]
+        if not uploaded.name.lower().endswith(".pdf"):
+            raise forms.ValidationError("Upload the certificate as a PDF file.")
+        if uploaded.size > 10 * 1024 * 1024:
+            raise forms.ValidationError("Certificate PDFs must be 10 MB or smaller.")
+        return uploaded
 
 
 class CollegeAssessmentForm(forms.ModelForm):
