@@ -21,6 +21,29 @@
   </div>
 </section>
 
+<section class="panel">
+  <div class="panel-head"><h3>My Performance</h3><span class="tag tag-good">{{ performance_label }}</span></div>
+  <div class="stat-grid" style="grid-template-columns: repeat(4, 1fr);">
+    <div class="stat-card">
+      <div class="stat-icon blue"><i class="fa-solid fa-chart-line"></i></div>
+      <div class="stat-body"><h3>Overall Performance</h3><p class="stat-value">{{ overall_performance }}%</p></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon green"><i class="fa-solid fa-clipboard-check"></i></div>
+      <div class="stat-body"><h3>Student Assessment Avg.</h3><p class="stat-value">{% if assessment_average is not None %}{{ assessment_average }}%{% else %}—{% endif %}</p></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon purple"><i class="fa-solid fa-comment-dots"></i></div>
+      <div class="stat-body"><h3>Student Feedback</h3><p class="stat-value">{% if feedback_score is not None %}{{ feedback_score }}%{% else %}—{% endif %}</p></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon orange"><i class="fa-solid fa-calendar-check"></i></div>
+      <div class="stat-body"><h3>Batch Attendance</h3><p class="stat-value">{{ overall_attendance }}%</p></div>
+    </div>
+  </div>
+  <p class="muted">Overall performance combines student assessment results, batch attendance, and student feedback when those records are available.</p>
+</section>
+
 <section class="grid-2">
   <div class="panel">
     <div class="panel-head"><h3>Batch Overview</h3></div>

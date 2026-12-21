@@ -993,9 +993,39 @@ def trainer_dashboard(request):
     total_absent = sum(b.absent_count for b in batches)
     overall_attendance = round((total_present / (total_present + total_absent)) * 100) if (total_present + total_absent) else 0
 
+    assessment_average = profile.assessments.aggregate(average=Avg("avg_score"))["average"]
+    assessment_average = round(float(assessment_average), 1) if assessment_average is not None else None
     assessments = profile.assessments.all()[:5]
     pending_tasks = profile.pending_tasks.all()
-    recent_feedback = profile.training_feedback.select_related("student__user").all()[:5]
+    feedback = profile.training_feedback.select_related("student__user").all()
+    feedback_count = feedback.count()
+    recent_feedback = feedback[:5]
+    rating_fields = (
+        "content_hold", "clarity", "topic_completion", "communication",
+        "objectives_followed", "organization", "doubt_clarification",
+        "materials_useful", "topic_understandable", "participation_appreciation",
+        "session_useful",
+    )
+    rating_values = {"Excellent": 100, "Good": 75, "Average": 50}
+    feedback_values = [
+        rating_values[getattr(item, field)]
+        for item in feedback
+        for field in rating_fields
+    ]
+    feedback_score = round(sum(feedback_values) / len(feedback_values), 1) if feedback_values else None
+    overall_performance = (
+        round(sum(value for value in (assessment_average, overall_attendance, feedback_score) if value is not None)
+              / sum(value is not None for value in (assessment_average, overall_attendance, feedback_score)), 1)
+        if any(value is not None for value in (assessment_average, feedback_score)) else overall_attendance
+    )
+    if overall_performance >= 85:
+        performance_label = "Excellent"
+    elif overall_performance >= 70:
+        performance_label = "Good"
+    elif overall_performance >= 50:
+        performance_label = "Average"
+    else:
+        performance_label = "Needs Improvement"
     trend = profile.trend_points.all()
     trend_json = json.dumps({
         "labels": [t.month_label for t in trend],
@@ -1015,9 +1045,13 @@ def trainer_dashboard(request):
         "total_present": total_present,
         "total_absent": total_absent,
         "assessments": assessments,
+        "assessment_average": assessment_average,
         "pending_tasks": pending_tasks,
         "recent_feedback": recent_feedback,
-        "feedback_count": profile.training_feedback.count(),
+        "feedback_count": feedback_count,
+        "feedback_score": feedback_score,
+        "overall_performance": overall_performance,
+        "performance_label": performance_label,
         "trend_json": trend_json,
     }
     return render(request, "portal/trainer_dashboard.html", context)
